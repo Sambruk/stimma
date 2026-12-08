@@ -29,6 +29,9 @@ Thumbs.db
 email_list.txt
 xstimmainfo.html
 allowed_domains.txt
+allowed_domains_manual.txt
+allowed_domains_crm.txt
+allowed_domains.txt.bak*
 SECURITY.md
 VULNERABILITIES.md
 REPORT.md
@@ -67,3 +70,9 @@ backups/
 
 # PUB-mallar och tecknade avtal (personuppgifter) – utanför webbroten sedan 2026-11-09
 pub_docs/
+
+# SMS Teknik – privat JWT-nyckel (2026-11-30)
+.secrets/
+
+# Lokala säkerhetskopior av enskilda filer (t.ex. auth.php.bak-20261124)
+*.bak-*

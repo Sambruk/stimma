@@ -2,6 +2,21 @@
 
 ## Pågående
 
+## Vitlistan från CRM + manuella domäner (2026-11-24, beställt av Thomas)
+Beslut: CRM fyller på/tömmer automatiskt; manuella domäner läggs till/tas bort för hand i Admin → Domäner; Årshjulet läser samma fil. Befintliga konton från ej vitlistade domäner får ingen ny inloggningskod (pågående sessioner får löpa ut). Admins och public_only undantas. De 13 gmail/regex-eleverna får inte logga in mer (OK av Thomas).
+- [x] allowed_domains_manual.txt = nuvarande lista minus CRM-domänerna (31 st), backup allowed_domains.txt.bak-20261124, gitignorerade
+- [x] include/vitlista.php + cron/sync_allowed_domains.php – första körning 14:54: +10 (bl.a. gotland.se), -0, inod oförändrad, Årshjulet ser gotland.se; fel (HTTP 0/404) lämnar filerna orörda: vitlistan /api/domains → allowed_domains_crm.txt, sammanfoga med manuella → allowed_domains.txt (skriv på plats – Årshjulet har filen bind-monterad), skydd mot tom/krympt CRM-lista
+- [x] Ofelia-jobb stimma-vitlista var 15:e min på scheduler-containern (scheduler omskapad, web orörd)
+- [x] Admin → Domäner: CRM-/Manuell-märken, lägg till → manuell lista (CRM-domän avvisas med förklaring), ta bort bara manuella; backup domains.php.bak-20261124
+- [x] Inloggning: spärra befintliga konton från ej vitlistad domän (utom admin, public_only) i index.php
+- [x] Väg runt spärren via public_register.php: vanligt konto från ej vitlistad domän nedgraderas till public_only
+- [x] auth.php auto-promotion public_only → domain kräver nu isDomainAllowed (org kan finnas kvar efter utträde)
+- [x] tests/test_vitlista.php 32 ok (synk, inod, skydd, manuell, inloggningsspärr, publik väg, adminsidan); testmiljön har egna crm/manual-filer; hela sviten 545 ok, 0 fel (före adminsidetestet), därefter vitlista/inloggning/smoke omkörda gröna
+- [x] Prod: sidorna svarar, fellogg ren, Årshjulet ser 196 domäner inkl. gotland.se
+- [ ] Commit + push (inte gjort – väntar på OK)
+- [ ] Thomas: granska manuella domäner som inte är medlemmar enligt CRM: hedemora.se, huddinge.se, rattvik.se, storuman.se, tomelilla.se, pensionsmyndigheten.se, iteca.se, style4.se, wockatzindeed.se, elestio.app, vm.elestio.app, arvika.com
+- [ ] vitlistan: skräpdomäner från CRM:ets webbadress (stadshuset.goteborg.se, start.motala.se) – ofarliga men onödiga
+
 ## Ny PUB-mall (v8) med kontaktperson för dataskyddsarbetet (2026-11-16, beställt av Thomas)
 - [x] Jämfört nya PDF:en (SHA-256 114f2ff6…) med v7: partstabellen har raderna Undertecknare / mobil (ej växel) / e-post + ny rad "Kontaktperson för dataskyddsarbetet, e-post"; signatursidan säger att den fylls i formuläret
 - [x] Layout v8 i pubPartyLayout() (radpositioner uppmätta ur PDF:en) + v8 som standard för okända mallar
@@ -11,8 +26,8 @@
 - [x] Hela sviten grön: 490 ok, 0 fel
 - [x] Mallen i pub_docs/inkommande/PUB-avtal_Stimma_v8.pdf; stämplad med exempeldata och granskad som bild – alla rader rätt, lång e-post bryts vid @
 - [x] Prod påverkas inte förrän mallen aktiveras (aktiv mall är fortfarande v4, hash 20c4675d…, som känns igen)
-- [ ] Commit + push (väntar på Thomas, tillsammans med PUB-ändringarna från 2026-11-09)
-- [ ] Thomas: ladda upp mallen i prod → Förhandsgranska ifyllt → aktivera → kontrasignera (då uppmanas de tio admins att teckna om)
+- [x] Commit + push 2026-11-16: a0351da (PUB), 97527ad (OpenAI EU), 15569d0 (S3-nyckel), 422dcf2 (gallring + restic)
+- [x] PUB-avtal v8 uppladdat (PUB-avtal_Stimma_v8.pdf), aktivt och kontrasignerat av Ulf Timerdahl 2026-11-17 (konstaterat 2026-11-30)
 - [x] Avtalstexten granskad mot koden (2026-11-16): fler avvikelser än de tre kända – se docs/PUB-v9-andringar.md
 - [x] Ändringsunderlag docs/PUB-v9-andringar.md (ny text att klistra in i Word-originalet, som inte finns på servern)
 - [ ] Thomas: beslut om p. 12.1 (val vid uppsägning), OpenAI-EU-adressen och gallring
@@ -53,7 +68,7 @@
 - [x] Verifierat utifrån: docs/pdf/* 404, pub_dokument.php utan inloggning → 302
 - [x] Gamla avtal (10 st, tecknade före 2026-11-03) behålls oförändrade med tom partstabell – beslut Thomas 2026-11-09; fylls vid omtecknande
 - [x] Formuläret: Peppol-ID/GLN och fakturareferens borttagna (raderna i partstabellen lämnas tomma); kontaktperson för personuppgiftsarbete obligatorisk (namn + e-post, telefon valfri); undertecknaren = ombud (avtalsansvarig) förklaras i steg 2. Tester 81 ok
-- [ ] Commit + push (väntar på Thomas)
+- [x] Commit + push 2026-11-16 (a0351da)
 - [ ] Thomas: prova att ladda ner ett avtal i adminvyn och se hashen
 - [x] pub_docs/ säkerhetskopieras till S3 sedan 2026-11-11
 
@@ -1496,3 +1511,51 @@ Organisationsnr, Adress, Postadress, Kontaktperson för administration av PUB-av
 - [ ] Thomas laddar upp v7 i Admin → PUB-dokument, förhandsgranskar ifyllt och kontrasignerar
 - [ ] När v7 kontrasigneras ombeds de 10 organisationerna med v3/v4-avtal att teckna om (pubNeedsResign: annan fil-hash)
 Säkerhetskopior: backups/*-fore-v7-20261113.bak
+
+## SMS Teknik – SMS-utskick (påbörjat 2026-11-30)
+- [x] Utrett portalens nycklar: "Mina publika nycklar" (ladda upp) = vi signerar JWT till deras API; "Serverns publika nycklar" (generera) = verifiera DERAS anrop till oss (t.ex. leveransrapporter)
+- [x] EC P-256-nyckelpar skapat i .secrets/ (privat 600, mappen gitignorerad)
+- [x] Publik nyckel uppladdad som JWK, KID STIMMA2, sub 616739c0eca811f19e32fe31cc6889af. JWT-test 200 OK mot users/jwk/v1/id_<sub> (2026-11-30)
+- [x] PEM avvisades av portalen ("MalformedFraming", troligen tappade radbrytningar) → nyckeln även som en rad: docs/smsteknik_public.jwk.json och docs/smsteknik_public.openssh.txt
+- [x] JWT-formatet verifierat mot k8api.smsteknik.se: ES256, kid i header, sub/iat/exp läses (fel var bara "Missing key <kid>")
+- [x] API utläst ur portalens JS (ingen publik dokumentation): POST https://k8api.smsteknik.se/messages/api/send/v3/id_new_uuid1?user_uuid=<sub>, Bearer-JWT. Kropp: docs/smsteknik_send_exempel.json (customer_id 10722, organization_id "10722;0", avsändare via message_settings.sms_originator_source=text + sms_originator_text)
+- [x] Test-SMS skickat till Thomas 2026-11-30, avsändare "Sambruk" → {"message_status":"sent","success":true}
+- [x] Test-SMS mottaget av Thomas, avsändare "Sambruk" (2026-11-30)
+- [ ] Gratis nummerkontroll: POST messages/validate_address/v1?default_countrycode=46 med ["07…"] → +46…
+- [x] include/sms.php: smsteknikJwt() + sendSmsTeknikSms() + sendSms() (väljare SMS_PROVIDER). ClickSend kvar som reserv
+- [x] .secrets/ ägs av www-data (700/600) så Apache kan läsa nyckeln; docroot = public/, så den nås inte via webben
+- [x] Testat som www-data: SMS skickat (lyckat) + fel KID ger begripligt fel och loggas
+- [x] PUB-verifieringen växlad till SMS Teknik: sendVerificationSms() → sendSms(); .env SMS_PROVIDER=smsteknik, SMSTEKNIK_SENDER=Sambruk (avsändare var tidigare "SambrukPUB")
+- [ ] Thomas: prova hela PUB-flödet (steg 2, Skicka kod → verifiera) i prod
+- [ ] Säga upp ClickSend + ta bort CLICKSEND_* ur .env när SMS Teknik gått stabilt ett tag
+- [ ] Be support@smsteknik.se bekräfta att messages/api/send/v3 är stödt för integrationer (utläst ur portalens JS)
+- [ ] PUB-bilaga 2 (underbiträden): lägg till SMS Teknik (mobilnummer = personuppgift), ta bort ClickSend när den sägs upp
+- [ ] Commit: include/sms.php, .gitignore (.secrets/), .env.example, docs/smsteknik_*, tests/smsteknik_jwt.php
+- [x] Beslut: SMS = koder vid signering av PUB-avtalen (Thomas 2026-11-30)
+- [x] Nuvarande flöde utrett: SMS-verifiering fanns redan via ClickSend (include/sms.php, public/pub_agreement_ajax.php)
+
+## Publika kurser – banner, information och gallring (påbörjat 2026-12-08)
+Beslut (Thomas 2026-12-08): rätta bannern, informationstext + kvittens vid publik registrering,
+publik publicering kräver PUB-avtal, publika deltagare gallras efter 6 månader utan aktivitet.
+Ingen samtyckesetikett: kursägaren är personuppgiftsansvarig, Sambruk biträde.
+- [x] Orsak utredd: 6 gmail-konton med access_mode='domain' + publik kursåtkomst ser bannern (5 gul, 1 admin röd)
+- [x] header.php: ingen PUB-banner om domänen varken är vitlistad eller har organisation (egen flagga $doljPubBanner – $isHeaderPublicOnly styr adminlänken i sidebar)
+- [x] Flytta de 5 gmail-kontona (ej admin) till public_only (id 979,1001,1008,1012,1018; loggat). Id 131 = Thomas gmail-admin, orört
+- [x] public_register.php: informationstext (PuA = kursens organisation, biträde Sambruk, uppgifter, 6 mån) + obligatorisk kvittens (loggas i logs). Sambruks egna kurser: Sambruk PuA. Ingen anmälan om kursens org saknar PUB. Testat: utan kvittens → fel, inget konto skapas
+- [x] edit_course.php + ajax: publik publicering kräver PUB-avtal för kursens organisation (publicCourseController() i functions.php; växeln avstängd + förklaring; avstängning alltid tillåten)
+- [x] Inventera redan publika kurser från organisationer utan PUB-avtal: 4 publika (25, 139, 145, 254), alla med PUB → inget att åtgärda
+- [x] cron/gallring.php: radera public_only-konton utan aktivitet på 6 månader via deleteUserCompletely() + login_codes. Aktivitet = max(created_at, last_login_at, user_progress.last_accessed, daily_activity). Torrkörning 2026-12-08: 1 konto (id 177, protonmail, testkursen 25, aldrig studerat) – gallras natten mot 2026-12-09
+- [x] Tester: test_gallring (+publika), test_inloggning (information, kvittens, PUB-spärr, banner), test_vitlista (kvittens), nytt test_publik_kurs. Hela sviten 565/565 (2026-12-08)
+- [ ] Thomas: läs informationstexten på en publik registreringslänk (t.ex. DISA, kurs 145) och godkänn formuleringen
+- [ ] Har Sambruk ett dataskyddsombud? Texten för Sambruks egna kurser hänvisar till "Sambruks dataskyddsombud" – byt mot rätt kontaktväg om inte
+- [ ] Ev. senare: mejla publika deltagare innan kontot gallras (inte beslutat)
+- [ ] Commit: include/header.php, include/functions.php (publicCourseController), public/public_register.php, public/admin/edit_course.php, public/admin/ajax/toggle_public_course.php, cron/gallring.php, tests/
+- [ ] Bilaga 1: förtydliga "externa deltagare via publik kurslänk" + lagringstid 6 mån i nästa mallversion (Thomas)
+
+## HTML-saneringen förstörde löptext (2026-12-08)
+- [x] cleanHtml(): de tre raderna som bytte javascript:/data:/vbscript: mot blocked: i HELA strängen ersatta med kontroll i URL-attribut, bara inuti taggar (srcset per kandidat). Vitlistan längre ned (a href = http(s), img src = upload/) är oförändrad och huvudskyddet
+- [x] Testfallen från uppdraget + kodade varianter körda: 12/12. Nytt tests/test_sanering.php 15/15
+- [x] Lektion 891 (kurs 79) och 1089, 1091, 1102, 1108 (kurs 102) visar nu "data:" – kontrollerat genom cleanHtml mot databasinnehållet
+- [x] 20 lektioner med "blocked:" sparat rättade 2026-12-08 (Thomas OK): kursdata ×4, Integritet och data ×11, Indata/Utdata (708), Data: ×4. updated_at orörd. Kopia före: backups/lessons-blocked-fore-rattning-20261208.sql. 0 kvar
+- [ ] Kvarstående i cleanHtml (utanför uppdraget): html_entity_decode av hela strängen överst gör att text som "&lt;p&gt;" i löptext blir en riktig tagg
+- [ ] Commit: include/functions.php (cleanHtml), tests/test_sanering.php
