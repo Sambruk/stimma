@@ -1530,7 +1530,7 @@ Säkerhetskopior: backups/*-fore-v7-20261113.bak
 - [ ] Säga upp ClickSend + ta bort CLICKSEND_* ur .env när SMS Teknik gått stabilt ett tag
 - [ ] Be support@smsteknik.se bekräfta att messages/api/send/v3 är stödt för integrationer (utläst ur portalens JS)
 - [ ] PUB-bilaga 2 (underbiträden): lägg till SMS Teknik (mobilnummer = personuppgift), ta bort ClickSend när den sägs upp
-- [ ] Commit: include/sms.php, .gitignore (.secrets/), .env.example, docs/smsteknik_*, tests/smsteknik_jwt.php
+- [x] Commit ed6d070 (2026-12-08): include/sms.php, .env.example, docs/smsteknik_*, tests/smsteknik_jwt.php
 - [x] Beslut: SMS = koder vid signering av PUB-avtalen (Thomas 2026-11-30)
 - [x] Nuvarande flöde utrett: SMS-verifiering fanns redan via ClickSend (include/sms.php, public/pub_agreement_ajax.php)
 
@@ -1549,7 +1549,7 @@ Ingen samtyckesetikett: kursägaren är personuppgiftsansvarig, Sambruk biträde
 - [ ] Thomas: läs informationstexten på en publik registreringslänk (t.ex. DISA, kurs 145) och godkänn formuleringen
 - [ ] Har Sambruk ett dataskyddsombud? Texten för Sambruks egna kurser hänvisar till "Sambruks dataskyddsombud" – byt mot rätt kontaktväg om inte
 - [ ] Ev. senare: mejla publika deltagare innan kontot gallras (inte beslutat)
-- [ ] Commit: include/header.php, include/functions.php (publicCourseController), public/public_register.php, public/admin/edit_course.php, public/admin/ajax/toggle_public_course.php, cron/gallring.php, tests/
+- [x] Commit 1ddfa5b (2026-12-08): publika kurser
 - [ ] Bilaga 1: förtydliga "externa deltagare via publik kurslänk" + lagringstid 6 mån i nästa mallversion (Thomas)
 
 ## HTML-saneringen förstörde löptext (2026-12-08)
@@ -1558,4 +1558,4 @@ Ingen samtyckesetikett: kursägaren är personuppgiftsansvarig, Sambruk biträde
 - [x] Lektion 891 (kurs 79) och 1089, 1091, 1102, 1108 (kurs 102) visar nu "data:" – kontrollerat genom cleanHtml mot databasinnehållet
 - [x] 20 lektioner med "blocked:" sparat rättade 2026-12-08 (Thomas OK): kursdata ×4, Integritet och data ×11, Indata/Utdata (708), Data: ×4. updated_at orörd. Kopia före: backups/lessons-blocked-fore-rattning-20261208.sql. 0 kvar
 - [ ] Kvarstående i cleanHtml (utanför uppdraget): html_entity_decode av hela strängen överst gör att text som "&lt;p&gt;" i löptext blir en riktig tagg
-- [ ] Commit: include/functions.php (cleanHtml), tests/test_sanering.php
+- [x] Commit 8f5c319 (2026-12-08): cleanHtml + test_sanering
