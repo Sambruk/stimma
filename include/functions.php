@@ -845,14 +845,27 @@ function cleanHtml($html) {
     $html = preg_replace('/\s*on\w+\s*=\s*["\'][^"\']*["\']/i', '', $html);
     $html = preg_replace('/\s*on\w+\s*=\s*[^\s>]*/i', '', $html);
 
-    // SECURITY FIX: Remove javascript: URLs
-    $html = preg_replace('/javascript\s*:/i', 'blocked:', $html);
-
-    // SECURITY FIX: Remove data: URLs (can contain embedded scripts)
-    $html = preg_replace('/data\s*:/i', 'blocked:', $html);
-
-    // SECURITY FIX: Remove vbscript: URLs
-    $html = preg_replace('/vbscript\s*:/i', 'blocked:', $html);
+    // SECURITY FIX: Neutralisera farliga URL-scheman (javascript:, vbscript:, data:), men
+    // bara i attribut som tar en URL och bara inuti taggar. Löptext lämnas orörd – tidigare
+    // ersattes t.ex. "data:" i vanlig text med "blocked:" (2026-12-08). Vitlistan längre ned
+    // (a href kräver http(s), img src kräver upload/) är huvudskyddet; detta är ett extra lager.
+    $urlAttributes = 'href|src|action|formaction|xlink:href|poster|background|cite|data|srcset';
+    $html = preg_replace_callback('/<[a-z][^>]*>/i', function ($tag) use ($urlAttributes) {
+        return preg_replace_callback(
+            '/(\s(?:' . $urlAttributes . ')\s*=\s*)(["\']?)([^"\'>\s]*|[^"\']*)(\2)/i',
+            function ($m) {
+                // Ta bort blanktecken och kontrolltecken som kan dölja schemat (java\nscript:)
+                $value = html_entity_decode($m[3], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                $normalized = strtolower(preg_replace('/[\x00-\x20]+/', '', $value));
+                // srcset: kontrollera varje kandidat, inte bara början
+                if (preg_match('/(^|,)(javascript|vbscript|data):/', $normalized)) {
+                    return $m[1] . $m[2] . '#blocked' . $m[4];
+                }
+                return $m[0];
+            },
+            $tag[0]
+        );
+    }, $html);
 
     // Lista över tillåtna HTML-taggar
     $allowedTags = [
