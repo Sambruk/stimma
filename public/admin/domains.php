@@ -13,6 +13,7 @@ require_once '../include/config.php';
 require_once '../include/database.php';
 require_once '../include/functions.php';
 require_once '../include/auth.php';
+require_once '../include/vitlista.php';
 
 // Kontrollera att användaren är inloggad och är admin
 require_once 'include/auth_check.php';
@@ -56,30 +57,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['message'] = 'Ogiltigt domänformat. Ange en giltig domän (t.ex. example.se).';
             $_SESSION['message_type'] = 'danger';
         } else {
-            // Läs befintliga domäner
-            $domains = getDomainsList($domainsFile);
+            // Manuella domäner sparas i allowed_domains_manual.txt; CRM-domäner kommer via synken
+            $kallor = vitlistaKallor();
 
-            if (in_array($newDomain, $domains)) {
-                $_SESSION['message'] = 'Domänen finns redan i listan.';
+            if (!empty($kallor[$newDomain]['manuell'])) {
+                $_SESSION['message'] = 'Domänen finns redan bland de manuellt tillagda.';
                 $_SESSION['message_type'] = 'warning';
+            } elseif (!empty($kallor[$newDomain]['crm'])) {
+                $_SESSION['message'] = "Domänen {$newDomain} kommer redan från CRM:et och behöver inte läggas till. Den tas bort automatiskt om medlemskapet upphör.";
+                $_SESSION['message_type'] = 'info';
+            } elseif (vitlistaManuellLaggTill($newDomain)) {
+                $_SESSION['message'] = "Domänen {$newDomain} har lagts till (manuellt).";
+                $_SESSION['message_type'] = 'success';
+
+                // Logga aktiviteten
+                logActivity($_SESSION['user_email'], "Lade till domän: {$newDomain}", [
+                    'action' => 'domain_add',
+                    'domain' => $newDomain,
+                    'source' => 'manual'
+                ]);
             } else {
-                // Lägg till domänen
-                $domains[] = $newDomain;
-                sort($domains);
-
-                if (saveDomainsList($domainsFile, $domains)) {
-                    $_SESSION['message'] = "Domänen {$newDomain} har lagts till.";
-                    $_SESSION['message_type'] = 'success';
-
-                    // Logga aktiviteten
-                    logActivity($_SESSION['user_email'], "Lade till domän: {$newDomain}", [
-                        'action' => 'domain_add',
-                        'domain' => $newDomain
-                    ]);
-                } else {
-                    $_SESSION['message'] = 'Kunde inte spara domänlistan. Kontrollera filrättigheter.';
-                    $_SESSION['message_type'] = 'danger';
-                }
+                $_SESSION['message'] = 'Kunde inte spara domänlistan. Kontrollera filrättigheter.';
+                $_SESSION['message_type'] = 'danger';
             }
         }
     } elseif ($action === 'update_pub') {
@@ -186,28 +185,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $domainToDelete = trim($_POST['domain'] ?? '');
 
         if (!empty($domainToDelete)) {
-            $domains = getDomainsList($domainsFile);
-            $key = array_search($domainToDelete, $domains);
+            $kallor = vitlistaKallor();
+            $kalla = $kallor[strtolower($domainToDelete)] ?? ['crm' => false, 'manuell' => false];
 
-            if ($key !== false) {
-                unset($domains[$key]);
-
-                if (saveDomainsList($domainsFile, $domains)) {
-                    $_SESSION['message'] = "Domänen {$domainToDelete} har tagits bort.";
-                    $_SESSION['message_type'] = 'success';
-
-                    // Logga aktiviteten
-                    logActivity($_SESSION['user_email'], "Tog bort domän: {$domainToDelete}", [
-                        'action' => 'domain_delete',
-                        'domain' => $domainToDelete
-                    ]);
-                } else {
-                    $_SESSION['message'] = 'Kunde inte spara domänlistan. Kontrollera filrättigheter.';
-                    $_SESSION['message_type'] = 'danger';
-                }
-            } else {
+            if (!$kalla['manuell'] && $kalla['crm']) {
+                $_SESSION['message'] = "Domänen {$domainToDelete} kommer från CRM:et och kan inte tas bort här. Den försvinner automatiskt när organisationen inte längre har status Medlem i CRM:et.";
+                $_SESSION['message_type'] = 'warning';
+            } elseif (!$kalla['manuell']) {
                 $_SESSION['message'] = 'Domänen hittades inte i listan.';
                 $_SESSION['message_type'] = 'warning';
+            } elseif (vitlistaManuellTaBort($domainToDelete)) {
+                $_SESSION['message'] = $kalla['crm']
+                    ? "Den manuella posten för {$domainToDelete} har tagits bort. Domänen är fortfarande vitlistad via CRM:et."
+                    : "Domänen {$domainToDelete} har tagits bort.";
+                $_SESSION['message_type'] = 'success';
+
+                // Logga aktiviteten
+                logActivity($_SESSION['user_email'], "Tog bort domän: {$domainToDelete}", [
+                    'action' => 'domain_delete',
+                    'domain' => $domainToDelete,
+                    'source' => 'manual'
+                ]);
+            } else {
+                $_SESSION['message'] = 'Kunde inte spara domänlistan. Kontrollera filrättigheter.';
+                $_SESSION['message_type'] = 'danger';
             }
         }
     }
@@ -237,27 +238,12 @@ function getDomainsList($file) {
     return array_unique($domains);
 }
 
-/**
- * Spara domänlistan till fil
- */
-function saveDomainsList($file, $domains) {
-    $content = "# Vitlistade domäner för Stimma\n";
-    $content .= "# En domän per rad. Rader som börjar med # ignoreras.\n";
-    $content .= "# Uppdaterad: " . date('Y-m-d H:i:s') . "\n\n";
-
-    $domains = array_unique(array_filter($domains));
-    sort($domains);
-
-    foreach ($domains as $domain) {
-        $content .= $domain . "\n";
-    }
-
-    return file_put_contents($file, $content) !== false;
-}
-
 // Hämta aktuell domänlista
 $domains = getDomainsList($domainsFile);
 sort($domains);
+$kallor = vitlistaKallor();
+$antalCrm = count(array_filter($kallor, fn($k) => $k['crm']));
+$antalManuella = count(array_filter($kallor, fn($k) => $k['manuell']));
 
 // Hämta filter från GET-parameter
 $showOnlyWithUsers = isset($_GET['filter']) && $_GET['filter'] === 'with_users';
@@ -362,13 +348,17 @@ require_once 'include/header.php';
             <div class="card-body">
                 <div class="alert alert-info">
                     <i class="bi bi-info-circle me-2"></i>
-                    <strong>Information:</strong> Endast användare med e-postadresser från dessa domäner kan registrera sig och logga in på plattformen.
+                    <strong>Information:</strong> Endast användare med e-postadresser från dessa domäner kan registrera sig och logga in på plattformen (admins och deltagare i publika kurser undantas). Listan gäller även Årshjulet.
+                    <ul class="mb-0 mt-2">
+                        <li><span class="badge bg-primary">CRM</span> <?= $antalCrm ?> domäner hämtas automatiskt från medlemsregistret var 15:e minut. De läggs till när en organisation får status Medlem och tas bort när den inte längre är medlem – ändra i CRM:et, inte här.</li>
+                        <li><span class="badge bg-secondary">Manuell</span> <?= $antalManuella ?> domäner har lagts till här för hand (t.ex. skoldomäner och bolag). De tas bara bort för hand.</li>
+                    </ul>
                 </div>
 
                 <!-- Lägg till ny domän -->
                 <div class="card mb-4">
                     <div class="card-header bg-success text-white">
-                        <h6 class="m-0"><i class="bi bi-plus-circle me-2"></i>Lägg till domän</h6>
+                        <h6 class="m-0"><i class="bi bi-plus-circle me-2"></i>Lägg till domän manuellt</h6>
                     </div>
                     <div class="card-body">
                         <form method="POST" action="domains.php" class="row g-3 align-items-end">
@@ -460,6 +450,12 @@ require_once 'include/header.php';
                                                 <td>
                                                     <i class="bi bi-globe2 text-primary me-2"></i>
                                                     <strong><?= htmlspecialchars($domain) ?></strong>
+                                                    <?php if (!empty($kallor[$domain]['crm'])): ?>
+                                                        <span class="badge bg-primary ms-1" title="Från medlemsregistret (CRM) – tas bort automatiskt när medlemskapet upphör">CRM</span>
+                                                    <?php endif; ?>
+                                                    <?php if (!empty($kallor[$domain]['manuell'])): ?>
+                                                        <span class="badge bg-secondary ms-1" title="Tillagd för hand – tas bara bort för hand">Manuell</span>
+                                                    <?php endif; ?>
                                                 </td>
                                                 <td>
                                                     <?php if (isset($domainOrgMap[$domain])): ?>
@@ -578,8 +574,15 @@ require_once 'include/header.php';
                                                     <?php endif; ?>
                                                 </td>
                                                 <td class="text-end">
+                                                    <?php if (!empty($kallor[$domain]['manuell'])): ?>
                                                     <form method="POST" action="domains.php<?= $showOnlyWithUsers ? '?filter=with_users' : '' ?>" class="d-inline"
-                                                          onsubmit="return confirm('Är du säker på att du vill ta bort domänen <?= htmlspecialchars($domain) ?>?<?= $stats['total'] > 0 ? ' Det finns ' . $stats['total'] . ' registrerade användare från denna domän.' : '' ?> Befintliga användare påverkas inte, men nya användare från denna domän kommer inte kunna registrera sig.');">
+                                                          onsubmit="return confirm(<?= htmlspecialchars(json_encode(
+                                                              !empty($kallor[$domain]['crm'])
+                                                                  ? "Ta bort den manuella posten för {$domain}? Domänen är fortfarande vitlistad via CRM:et så länge organisationen är medlem."
+                                                                  : "Är du säker på att du vill ta bort domänen {$domain}?"
+                                                                    . ($stats['total'] > 0 ? " Det finns {$stats['total']} registrerade användare från denna domän." : '')
+                                                                    . " Nya användare kan inte registrera sig och befintliga användare kan inte logga in igen (admins och publika kursdeltagare undantas). Domänen försvinner även från Årshjulet.",
+                                                              JSON_UNESCAPED_UNICODE), ENT_QUOTES) ?>);">
                                                         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token']) ?>">
                                                         <input type="hidden" name="action" value="delete">
                                                         <input type="hidden" name="domain" value="<?= htmlspecialchars($domain) ?>">
@@ -587,6 +590,9 @@ require_once 'include/header.php';
                                                             <i class="bi bi-trash"></i> Ta bort
                                                         </button>
                                                     </form>
+                                                    <?php else: ?>
+                                                        <span class="text-muted small" title="Tas bort automatiskt när organisationen inte längre är medlem i CRM:et">Styrs av CRM</span>
+                                                    <?php endif; ?>
                                                 </td>
                                             </tr>
                                         <?php endforeach; ?>

@@ -110,11 +110,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = $rateLimitError;
             logActivity($email, "Rate limit exceeded for login attempt", ['ip' => $_SERVER['REMOTE_ADDR']]);
         } elseif (filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            $user = queryOne("SELECT id FROM " . DB_DATABASE . ".users WHERE email = ?", [$email]);
+            $user = queryOne("SELECT id, role, is_admin, access_mode FROM " . DB_DATABASE . ".users WHERE email = ?", [$email]);
             $nyttKonto = false;
-            if (!$user) {
+            $domain = substr(strrchr($email, "@"), 1);
+            if ($user && !isDomainAllowed($domain)
+                && empty($user['is_admin']) && !in_array($user['role'] ?? '', ['admin', 'super_admin'], true)
+                && ($user['access_mode'] ?? 'domain') !== 'public_only') {
+                // Befintligt konto från en domän som inte längre är vitlistad (t.ex. organisationen
+                // har lämnat Sambruk enligt CRM:et) – ingen ny inloggningskod. Pågående sessioner
+                // får löpa ut. Admins och deltagare i publika kurser undantas (beslut 2026-11-24).
+                $error = 'Endast e-postadresser från godkända domäner kan logga in.';
+                logActivity($email, "Inloggning nekad: domänen {$domain} är inte vitlistad", ['action' => 'login_denied_domain']);
+            } elseif (!$user) {
                 // Ny användare – bara från anslutna domäner
-                $domain = substr(strrchr($email, "@"), 1);
                 if (isDomainAllowed($domain)) {
                     execute("INSERT INTO " . DB_DATABASE . ".users (email, created_at) VALUES (?, NOW())", [$email]);
                     $nyttKonto = true;

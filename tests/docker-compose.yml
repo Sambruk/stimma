@@ -12,6 +12,8 @@ services:
       - /opt/app/stimma:/var/www/html:ro
       - /opt/app/stimma/tests/env.test:/var/www/html/.env:ro
       - /opt/app/stimma/tests/allowed_domains.test.txt:/var/www/html/allowed_domains.txt:ro
+      - /opt/app/stimma/tests/allowed_domains_crm.test.txt:/var/www/html/allowed_domains_crm.txt:ro
+      - /opt/app/stimma/tests/allowed_domains_manual.test.txt:/var/www/html/allowed_domains_manual.txt:ro
       - /opt/app/stimma/tests/runtime/upload:/var/www/html/public/upload
       - /opt/app/stimma/tests/runtime/logs:/var/www/html/logs
       - /opt/app/stimma/tests/runtime/pub_signerade:/var/www/html/tests/runtime/pub_signerade

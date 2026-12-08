@@ -81,6 +81,11 @@ services:
       ofelia.job-exec.stimma-gallring.schedule: "0 0 2 * * *"
       ofelia.job-exec.stimma-gallring.container: "stimma-web-1"
       ofelia.job-exec.stimma-gallring.command: "php /var/www/html/cron/gallring.php"
+      # Vitlistade domäner från CRM:et via vitlistan (2026-11-24), se include/vitlista.php.
+      # allowed_domains.txt = CRM-domäner + manuella (Admin → Domäner). Årshjulet läser samma fil.
+      ofelia.job-exec.stimma-vitlista.schedule: "@every 15m"
+      ofelia.job-exec.stimma-vitlista.container: "stimma-web-1"
+      ofelia.job-exec.stimma-vitlista.command: "php /var/www/html/cron/sync_allowed_domains.php"
 
   backup:
     # Nattlig backup (2026-10-06): databasdump + uppladdade filer, PUB-dokument

@@ -295,7 +295,9 @@ function verifyLoginCode(string $email, string $code): array {
     // demotering.
     if (($user['access_mode'] ?? 'domain') === 'public_only') {
         $domain = getUserDomain($email);
-        if (!empty($domain)) {
+        // Kräver att domänen fortfarande är vitlistad – en organisation som lämnat Sambruk
+        // kan finnas kvar i organizations (2026-11-24).
+        if (!empty($domain) && isDomainAllowed($domain)) {
             $org = getOrganizationByDomain($domain);
             if ($org) {
                 execute(
