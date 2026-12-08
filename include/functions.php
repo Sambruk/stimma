@@ -3152,6 +3152,37 @@ function validatePublicRegistrationToken($courseId, $token) {
 }
 
 /**
+ * Vem ansvarar för personuppgifterna i en publik kurs? (2026-12-08)
+ *
+ * Organisationen som äger kursen (courses.organization_domain) är personuppgifts-
+ * ansvarig för de externa deltagarna; Sambruk är biträde enligt organisationens
+ * PUB-avtal. Utan PUB-avtal saknas avtal för behandlingen, därför får kursen då
+ * varken göras publik eller ta emot nya anmälningar.
+ *
+ * @param array $course Rad ur courses (minst organization_domain)
+ * @return array{namn:string, domain:string, har_pub:bool}
+ */
+function publicCourseController(array $course) {
+    $domain = strtolower(trim($course['organization_domain'] ?? ''));
+    if ($domain === '') {
+        return ['namn' => '', 'namn_gen' => '', 'domain' => '', 'sambruk_egen' => false, 'har_pub' => false];
+    }
+    $org = getOrganizationByDomain($domain);
+    $namn = $org['name'] ?? $domain;
+    // Sambruks egna kurser: Sambruk är själv personuppgiftsansvarig, inget biträdesavtal.
+    $sambrukEgen = ($domain === 'sambruk.se');
+    return [
+        'namn'        => $namn,
+        // Genitiv: "Mora kommuns", "Sjöbo kommuns", men "Hultsfreds" → oförändrat och "ITSAM:s".
+        'namn_gen'    => preg_match('/[sxz]$/iu', $namn) ? $namn
+                        : (preg_match('/\p{Lu}{2,}$/u', $namn) || strpos($namn, '.') !== false ? $namn . ':s' : $namn . 's'),
+        'domain'      => $domain,
+        'sambruk_egen'=> $sambrukEgen,
+        'har_pub'     => $sambrukEgen || userHasPubAgreement('kurs@' . $domain),
+    ];
+}
+
+/**
  * Ge en användare tillgång till en publik kurs. INSERT IGNORE på
  * public_course_access + enroll enligt kursens typ (stegvis vs bulk_start).
  * Idempotent — om användaren redan har access händer inget skadligt.

@@ -54,6 +54,15 @@ if (($currentUser['role'] ?? '') !== 'super_admin') {
 }
 
 if ($makePublic) {
+    // Publik kurs kräver PUB-avtal för kursens organisation (2026-12-08): de externa
+    // deltagarnas uppgifter behandlas för organisationens räkning.
+    $ansvarig = publicCourseController($course);
+    if (!$ansvarig['har_pub']) {
+        echo json_encode(['success' => false, 'message' =>
+            'Kursen kan inte göras publik: ' . ($ansvarig['namn'] ?: 'kursens organisation')
+            . ' har inte tecknat PUB-avtal med Sambruk. De externa deltagarnas personuppgifter behandlas för organisationens räkning och kräver avtalet.']);
+        exit;
+    }
     $token = $course['public_registration_token'];
     if (empty($token)) {
         $token = generatePublicRegistrationToken($courseId);

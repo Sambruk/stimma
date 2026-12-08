@@ -112,6 +112,11 @@
     $isPubAdmin = $pubBannerUser && $pubBannerUser['is_admin'] == 1;
     $isPubEditor = $pubBannerUser && $pubBannerUser['is_editor'] == 1;
     $isHeaderPublicOnly = $pubBannerUser && ($pubBannerUser['access_mode'] ?? 'domain') === 'public_only';
+    // En adress från en domän som inte hör till Stimma (t.ex. gmail.com) har ingen
+    // organisation som kan teckna PUB – den ska aldrig se bannern, oavsett access_mode
+    // (gamla konton kan ha 'domain' kvar, 2026-12-08).
+    // Egen flagga – $isHeaderPublicOnly styr även adminlänken i sidebar.php.
+    $doljPubBanner = $isHeaderPublicOnly || (!isDomainAllowed($userDomainForPub) && !$headerUserOrganization);
 
     // Informationsmeddelande från superadmin (modal-popup) — bara admin/redaktör.
     if ($isPubAdmin || $isPubEditor) {
@@ -136,7 +141,7 @@
         </div>
     </div>
     <?php endif; ?>
-    <?php if (!$userHasPubAgreementForBanner && !$isHeaderPublicOnly): ?>
+    <?php if (!$userHasPubAgreementForBanner && !$doljPubBanner): ?>
     <!-- PUB-avtalsvarning -->
     <div class="alert alert-<?= $isPubAdmin ? 'danger' : 'warning' ?> mb-0 rounded-0 py-2" role="alert" style="z-index: 1031;">
         <div class="container-fluid">

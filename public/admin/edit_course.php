@@ -609,6 +609,10 @@ require_once 'include/header.php';
                             "SELECT COUNT(*) AS c FROM " . DB_DATABASE . ".public_course_access WHERE course_id = ?",
                             [(int)$course['id']]
                         )['c'] ?? 0);
+                        // Publik kurs kräver PUB-avtal för kursens organisation (2026-12-08).
+                        // En redan publik kurs går alltid att stänga av.
+                        $publikAnsvarig = publicCourseController($course);
+                        $publikSparrad = !$publikAnsvarig['har_pub'] && !$isPublicNow;
                         ?>
                         <div class="card mb-3 border-info" id="publicCourseCard">
                             <div class="card-header bg-info bg-opacity-10 py-2">
@@ -623,11 +627,27 @@ require_once 'include/header.php';
                                     <div class="form-check form-switch mb-0">
                                         <input class="form-check-input" type="checkbox" role="switch" id="publicCourseToggle"
                                                <?= $isPublicNow ? 'checked' : '' ?>
+                                               <?= $publikSparrad ? 'disabled aria-describedby="publikPubKrav"' : '' ?>
                                                data-course-id="<?= (int)$course['id'] ?>"
                                                data-csrf="<?= htmlspecialchars($_SESSION['csrf_token']) ?>"
                                                style="width: 3em; height: 1.5em;">
                                     </div>
                                 </div>
+
+                                <?php if (!$publikAnsvarig['har_pub']): ?>
+                                <div class="alert alert-warning small py-2" id="publikPubKrav">
+                                    <i class="bi bi-file-earmark-lock me-1" aria-hidden="true"></i>
+                                    <?= htmlspecialchars($publikAnsvarig['namn'] ?: 'Kursens organisation') ?> har inte tecknat PUB-avtal med Sambruk.
+                                    En publik kurs behandlar externa deltagares personuppgifter för organisationens räkning, så den kräver avtalet.
+                                    <?= $isPublicNow ? 'Nya anmälningar tas inte emot förrän avtalet är tecknat.' : '' ?>
+                                </div>
+                                <?php else: ?>
+                                <p class="small text-muted mb-3">
+                                    <i class="bi bi-shield-check me-1" aria-hidden="true"></i>
+                                    Vid anmälan informeras deltagaren om att <?= htmlspecialchars($publikAnsvarig['namn']) ?> är personuppgiftsansvarig
+                                    och att kontot raderas efter 6 månader utan aktivitet.
+                                </p>
+                                <?php endif; ?>
 
                                 <div id="publicLinkArea" class="<?= $isPublicNow ? '' : 'd-none' ?>">
                                     <label class="form-label small text-muted">Registreringslänk:</label>

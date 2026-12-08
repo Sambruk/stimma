@@ -174,11 +174,36 @@ $w8 = new Anon();
 $pubTok = str_repeat('a2', 32);
 dbExec("UPDATE courses SET public_registration_token = ? WHERE id = 101", [$pubTok]);
 $w8->get('/public_register.php?course_id=101&token=' . $pubTok);
+check(strpos($w8->body, 'Så hanteras dina personuppgifter') !== false && strpos($w8->body, 'Org A</strong> erbjuder kursen') !== false
+    && strpos($w8->body, 'för Org A:s räkning') === false && strpos($w8->body, 'för Org As räkning') !== false,
+    'informationen namnger kursens organisation som personuppgiftsansvarig', snippet($w8->body, 400));
+// Utan kvittens: ingen kod, inget konto (2026-12-08)
 $w8->post('/public_register.php?course_id=101&token=' . $pubTok, ['email' => 'extern@valfri.test', 'name' => 'Extern Deltagare']);
+check(strpos($w8->body, 'Bekräfta att du har tagit del') !== false && !dbOne("SELECT 1 FROM users WHERE email = 'extern@valfri.test'"),
+    'utan kvittens: nekas, inget konto skapas');
+// Kursens organisation utan PUB-avtal: inga nya anmälningar
+dbExec("UPDATE organizations SET has_pub_agreement = 0 WHERE id = 2");
+dbExec("UPDATE domain_settings SET has_pub_agreement = 0 WHERE domain = 'orga.test'");
+$w9 = new Anon();
+$w9->get('/public_register.php?course_id=101&token=' . $pubTok);
+check(strpos($w9->body, 'tar inte emot nya anmälningar') !== false && strpos($w9->body, 'name="email"') === false, 'utan PUB-avtal: inget formulär');
+$w9->post('/public_register.php?course_id=101&token=' . $pubTok, ['email' => 'utanpub@valfri.test', 'name' => 'Utan Pub', 'info_kvitterad' => '1']);
+check(!dbOne("SELECT 1 FROM users WHERE email = 'utanpub@valfri.test'"), 'utan PUB-avtal: anmälan nekas även vid direkt POST');
+dbExec("UPDATE organizations SET has_pub_agreement = 1 WHERE id = 2");
+dbExec("UPDATE domain_settings SET has_pub_agreement = 1 WHERE domain = 'orga.test'");
+$w8->get('/public_register.php?course_id=101&token=' . $pubTok);
+$w8->post('/public_register.php?course_id=101&token=' . $pubTok, ['email' => 'extern@valfri.test', 'name' => 'Extern Deltagare', 'info_kvitterad' => '1']);
 check($w8->status === 302 && preg_match('#/index\.php$#', $w8->redirectedTo()), 'skickas till kodrutan', $w8->status . ' ' . $w8->redirectedTo() . ' ' . snippet($w8->body));
 $w8->angeKod(lastLoginCode('extern@valfri.test'));
 $ny = dbOne("SELECT id, access_mode FROM users WHERE email = 'extern@valfri.test'");
 check($ny && $ny['access_mode'] === 'public_only' && dbOne("SELECT 1 FROM public_course_access WHERE user_id = ? AND course_id = 101", [$ny['id']]), 'deltagaren får tillgång till kursen');
 check(!dbOne("SELECT 1 FROM public_registration_intents WHERE email = 'extern@valfri.test'"), 'registreringen förbrukad');
+check((bool)dbOne("SELECT 1 FROM logs WHERE email = 'extern@valfri.test' AND message LIKE '%informationen om personuppgifter kvitterad%'"), 'kvittensen loggas');
+$w8->get('/index.php');
+check(strpos($w8->body, 'inte tecknat ett PUB-avtal') === false, 'publik deltagare ser ingen PUB-banner');
+// Gammalt konto med access_mode='domain' från en domän utanför Stimma: ingen banner (2026-12-08)
+dbExec("UPDATE users SET access_mode = 'domain' WHERE email = 'extern@valfri.test'");
+$w8->get('/index.php');
+check(strpos($w8->body, 'inte tecknat ett PUB-avtal') === false, 'konto från domän utanför Stimma ser ingen PUB-banner trots access_mode=domain');
 
 done();

@@ -50,6 +50,12 @@ if (!$course) {
 $error = null;
 $success = null;
 
+// Kursens organisation är personuppgiftsansvarig för de externa deltagarna och
+// Sambruk biträde enligt organisationens PUB-avtal. Utan avtal tas inga nya
+// anmälningar emot (t.ex. om avtalet har ogiltigförklarats), 2026-12-08.
+$ansvarig = publicCourseController($course);
+$tarEmot = $ansvarig['har_pub'];
+
 // Hastighetsbegränsning per IP + e-post (enkel sessionsbaserad — räcker mot
 // snabb abuse, bot-trafik får inloggningskoden som gatekeeper ändå).
 function publicRegisterRateLimit($email) {
@@ -80,15 +86,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'Ange ditt namn.';
         } elseif (mb_strlen($name) > 150) {
             $error = 'Namnet är för långt (max 150 tecken).';
+        } elseif (!$tarEmot) {
+            $error = 'Kursen tar inte emot nya anmälningar just nu.';
+        } elseif (empty($_POST['info_kvitterad'])) {
+            $error = 'Bekräfta att du har tagit del av informationen om hur dina uppgifter hanteras.';
         } elseif (!publicRegisterRateLimit($email)) {
             $error = 'För många försök. Vänta några minuter och försök igen.';
         } else {
             // Skapa användaren om hen är ny — access_mode = public_only. Befintliga
             // användare rörs inte (deras access_mode behålls).
             $existing = queryOne(
-                "SELECT id, access_mode FROM " . DB_DATABASE . ".users WHERE email = ? LIMIT 1",
+                "SELECT id, access_mode, role, is_admin FROM " . DB_DATABASE . ".users WHERE email = ? LIMIT 1",
                 [$email]
             );
+            // Vanligt konto från en domän som inte längre är vitlistad (organisationen har lämnat
+            // Sambruk): registrering på en publik kurs ger bara publik åtkomst – annars blir det
+            // en väg runt inloggningsspärren i index.php (2026-11-24). Admins rörs inte.
+            if ($existing && ($existing['access_mode'] ?? 'domain') !== 'public_only'
+                && empty($existing['is_admin']) && !in_array($existing['role'] ?? '', ['admin', 'super_admin'], true)
+                && !isDomainAllowed(substr(strrchr($email, '@'), 1))) {
+                execute("UPDATE " . DB_DATABASE . ".users SET access_mode = 'public_only', updated_at = updated_at WHERE id = ?", [$existing['id']]);
+                logActivity($email, "access_mode nedgraderad: domain → public_only (domänen inte vitlistad, publik registrering)");
+                $existing['access_mode'] = 'public_only';
+            }
             if (!$existing) {
                 execute(
                     "INSERT INTO " . DB_DATABASE . ".users (email, name, access_mode, created_at) VALUES (?, ?, 'public_only', NOW())",
@@ -107,6 +127,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // (completeLogin i auth.php). Koden skrivs in på inloggningssidan.
             $skickad = sendLoginCode($email);
             if ($skickad['ok']) {
+                logActivity($email, 'Publik anmälan till kurs ' . (int)$course['id']
+                    . ': informationen om personuppgifter kvitterad (ansvarig: ' . $ansvarig['namn'] . ')');
                 $expiryMin = (int)getenv('AUTH_TOKEN_EXPIRY_MINUTES') ?: 15;
                 execute(
                     "INSERT INTO " . DB_DATABASE . ".public_registration_intents
@@ -168,9 +190,15 @@ $page_title = 'Registrera dig för ' . $course['title'];
                             </div>
                         <?php endif; ?>
 
+                        <?php if (!$tarEmot): ?>
+                        <div class="alert alert-warning">
+                            <i class="bi bi-pause-circle me-2" aria-hidden="true"></i>
+                            Kursen tar inte emot nya anmälningar just nu. Kontakta den som delade länken med dig.
+                        </div>
+                        <?php else: ?>
                         <p class="small text-muted">
                             Fyll i dina uppgifter så skickar vi en kod till din e-post.
-                            När du klickar på länken kopplas du till kursen och kan börja studera direkt.
+                            När du har skrivit in koden kopplas du till kursen och kan börja studera direkt.
                             Du får endast tillgång till den här kursen.
                         </p>
 
@@ -186,10 +214,53 @@ $page_title = 'Registrera dig för ' . $course['title'];
                                        value="<?= htmlspecialchars($_POST['name'] ?? '') ?>">
                                 <label for="name">Ditt namn</label>
                             </div>
+                            <details class="border rounded p-2 mb-3 small" id="personuppgifter">
+                                <summary class="fw-semibold">Så hanteras dina personuppgifter</summary>
+                                <div class="mt-2">
+                                    <?php if ($ansvarig['sambruk_egen']): ?>
+                                    <p class="mb-2">
+                                        <strong>Sambruk</strong> erbjuder kursen, driver Stimma och är personuppgiftsansvarig för dina uppgifter.
+                                    </p>
+                                    <?php else: ?>
+                                    <p class="mb-2">
+                                        <strong><?= htmlspecialchars($ansvarig['namn']) ?></strong> erbjuder kursen och är
+                                        personuppgiftsansvarig för dina uppgifter. Sambruk driver Stimma och behandlar uppgifterna
+                                        för <?= htmlspecialchars($ansvarig['namn_gen']) ?> räkning enligt ett personuppgiftsbiträdesavtal.
+                                    </p>
+                                    <?php endif; ?>
+                                    <p class="mb-1">Det här sparas:</p>
+                                    <ul class="mb-2">
+                                        <li>din e-postadress och ditt namn</li>
+                                        <li>vilka lektioner du har gått igenom och dina svar på kunskapsfrågorna</li>
+                                        <li>frågor du ställer till kursens AI-stöd, om kursen har ett sådant</li>
+                                        <li>inloggningar och andra händelser, för säkerhet och felsökning</li>
+                                    </ul>
+                                    <p class="mb-2">
+                                        Uppgifterna används för att du ska kunna gå kursen, få påminnelser om den och för
+                                        <?= htmlspecialchars($ansvarig['namn_gen']) ?> uppföljning av kursen. De säljs inte och används inte för reklam.
+                                    </p>
+                                    <p class="mb-2">
+                                        Ditt konto med kursresultat raderas automatiskt när du inte har loggat in på 6 månader.
+                                        Du kan när som helst lämna kursen själv, eller be <?= htmlspecialchars($ansvarig['namn']) ?> att radera dina uppgifter tidigare.
+                                    </p>
+                                    <p class="mb-0">
+                                        Du har rätt att få veta vilka uppgifter som finns om dig, att få fel rättade och att klaga hos
+                                        Integritetsskyddsmyndigheten (imy.se). Frågor ställer du till <?= htmlspecialchars($ansvarig['namn_gen']) ?> dataskyddsombud.
+                                    </p>
+                                </div>
+                            </details>
+                            <div class="form-check mb-3">
+                                <input class="form-check-input" type="checkbox" id="info_kvitterad" name="info_kvitterad" value="1" required
+                                       <?= !empty($_POST['info_kvitterad']) ? 'checked' : '' ?>>
+                                <label class="form-check-label small" for="info_kvitterad">
+                                    Jag har tagit del av informationen om hur mina personuppgifter hanteras.
+                                </label>
+                            </div>
                             <button type="submit" class="btn btn-primary w-100">
                                 <i class="bi bi-envelope me-1"></i>Skicka kod
                             </button>
                         </form>
+                        <?php endif; ?>
                     <?php endif; ?>
                 </div>
             </div>

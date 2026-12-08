@@ -32,18 +32,37 @@ dbExec("INSERT INTO reminder_log (user_id, course_id, reminder_number, sent_at) 
 dbExec("INSERT INTO ai_usage_log (user_email, feature, model, created_at) VALUES
     ('gammal@orga.test', 'chat', 'm', NOW() - INTERVAL 25 MONTH), ('ny@orga.test', 'chat', 'm', NOW() - INTERVAL 23 MONTH)");
 
+// Publika deltagare (2026-12-08): raderas efter 6 månader utan aktivitet.
+$gl = "NOW() - INTERVAL 8 MONTH";
+dbExec("INSERT INTO users (id, email, name, access_mode, role, is_admin, is_editor, created_at, last_login_at) VALUES
+    (901, 'pub-gammal@extern.test',  'Gammal',  'public_only', 'student', 0, 0, $gl, NULL),
+    (902, 'pub-inlogg@extern.test',  'Inlogg',  'public_only', 'student', 0, 0, $gl, NOW() - INTERVAL 1 MONTH),
+    (903, 'pub-lektion@extern.test', 'Lektion', 'public_only', 'student', 0, 0, $gl, NULL),
+    (904, 'pub-ny@extern.test',      'Ny',      'public_only', 'student', 0, 0, NOW() - INTERVAL 1 MONTH, NULL),
+    (905, 'pub-red@extern.test',     'Red',     'public_only', 'student', 0, 1, $gl, NULL),
+    (906, 'pub-vit@orga.test',       'Vit',     'public_only', 'student', 0, 0, $gl, NULL),
+    (907, 'vanlig@extern.test',      'Vanlig',  'domain',      'student', 0, 0, $gl, NULL)");
+$lektion = (int)dbOne("SELECT MIN(id) n FROM lessons")['n'];
+dbExec("INSERT INTO user_progress (user_id, lesson_id, status, last_accessed) VALUES
+    (901, ?, 'completed', $gl), (903, ?, 'in_progress', NOW() - INTERVAL 1 MONTH)", [$lektion, $lektion]);
+db()->exec(file_get_contents(__DIR__ . '/../migrations/053_login_codes.sql'));
+dbExec("INSERT INTO login_codes (email, request_id, code_hash, binding_hash, created_at, expires_at)
+        VALUES ('pub-gammal@extern.test', REPEAT('a', 64), REPEAT('b', 64), REPEAT('c', 64), $gl, $gl)");
+
 $fore = [antal("SELECT COUNT(*) n FROM logs"), antal("SELECT COUNT(*) n FROM sequential_reminder_log"),
          antal("SELECT COUNT(*) n FROM reminder_log"), antal("SELECT COUNT(*) n FROM ai_usage_log")];
 
 section('Torrkörning');
 $ut = kor('--torrkorning');
 check(strpos($ut, 'TORRKÖRNING') !== false, 'torrkörningen säger att inget ändras', $ut);
-foreach (['kurskopior) 1', 'logs raderade 1', 'sequential_reminder_log raderade 1', 'reminder_log raderade 3', 'ai_usage_log raderade 1'] as $v) {
+foreach (['kurskopior) 1', 'logs raderade 1', 'sequential_reminder_log raderade 1', 'reminder_log raderade 3', 'ai_usage_log raderade 1',
+          'publika deltagare raderade (6 mån utan aktivitet) 1'] as $v) {
     check(strpos($ut, $v) !== false, "torrkörningen räknar: $v", $ut);
 }
 $efter = [antal("SELECT COUNT(*) n FROM logs"), antal("SELECT COUNT(*) n FROM sequential_reminder_log"),
           antal("SELECT COUNT(*) n FROM reminder_log"), antal("SELECT COUNT(*) n FROM ai_usage_log")];
-check($fore === $efter && !dbOne("SELECT 1 FROM logs WHERE email = 'gallrad'"), 'torrkörningen ändrar inget');
+check($fore === $efter && !dbOne("SELECT 1 FROM logs WHERE email = 'gallrad'") && dbOne("SELECT 1 FROM users WHERE id = 901"),
+    'torrkörningen ändrar inget');
 
 section('Gallring');
 $ut = kor();
@@ -73,10 +92,17 @@ check((int)dbOne("SELECT MAX(reminder_number) n FROM reminder_log WHERE user_id 
 check(antal("SELECT COUNT(*) n FROM ai_usage_log") === 1 && (bool)dbOne("SELECT 1 FROM ai_usage_log WHERE user_email = 'ny@orga.test'"),
     'AI-användningslogg: äldre än 24 månader bort, 23 månader kvar');
 check((bool)dbOne("SELECT 1 FROM logs WHERE message LIKE 'Gallring: %'"), 'körningen loggas');
+check(!dbOne("SELECT 1 FROM users WHERE id = 901") && !dbOne("SELECT 1 FROM user_progress WHERE user_id = 901")
+    && !dbOne("SELECT 1 FROM login_codes WHERE email = 'pub-gammal@extern.test'"),
+    'publik deltagare utan aktivitet på 8 månader raderad med framsteg och inloggningskoder');
+$kvarPub = array_map(fn($r) => (int)$r['id'], dbAll("SELECT id FROM users WHERE id BETWEEN 902 AND 907 ORDER BY id"));
+check($kvarPub === [902, 903, 904, 905, 906, 907],
+    'kvar: inloggad nyligen, lektion nyligen, ny, redaktör, vitlistad domän, vanligt konto', implode(',', $kvarPub));
 
 section('Andra körningen');
 $ut = kor();
-foreach (['kurskopior) 0', 'logs raderade 0', 'sequential_reminder_log raderade 0', 'reminder_log raderade 0', 'ai_usage_log raderade 0'] as $v) {
+foreach (['kurskopior) 0', 'logs raderade 0', 'sequential_reminder_log raderade 0', 'reminder_log raderade 0', 'ai_usage_log raderade 0',
+          'publika deltagare raderade (6 mån utan aktivitet) 0'] as $v) {
     check(strpos($ut, $v) !== false, "inget mer att gallra: $v", $ut);
 }
 check((bool)dbOne("SELECT 1 FROM logs WHERE email = 'gallrad'"), 'den avpersonifierade kurskopian raderas inte');

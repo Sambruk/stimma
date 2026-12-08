@@ -7,6 +7,9 @@
  *   - Påminnelsehistorik (reminder_log,
  *     sequential_reminder_log)                         6 månader
  *   - AI-användningslogg (ai_usage_log)               24 månader
+ *   - Publika deltagare (access_mode='public_only')    6 månader utan aktivitet
+ *     (Thomas 2026-12-08; utlovat på public_register.php). Hela kontot raderas med
+ *     deleteUserCompletely() – kursresultat och diplom följer med.
  *
  * Två undantag, för att inte ändra hur tjänsten fungerar:
  *   - reminder_log: den SENASTE raden per deltagare och kurs sparas. send_reminders.php räknar
@@ -36,6 +39,7 @@ require_once 'include/functions.php';
 const GALLRING_LOGS_MANADER = 12;
 const GALLRING_PAMINNELSER_MANADER = 6;
 const GALLRING_AI_MANADER = 24;
+const GALLRING_PUBLIKA_MANADER = 6;
 const GALLRING_KOPIA_PREFIX = 'Kopierade kurs | Kontext: ';
 const GALLRING_BATCH = 5000;
 
@@ -110,6 +114,41 @@ try {
     $res['ai_usage_log raderade'] = $torr
         ? gAntal($db, "SELECT COUNT(*) FROM $t.ai_usage_log WHERE created_at < $gransAi")
         : gRadera($db, "DELETE FROM $t.ai_usage_log WHERE created_at < $gransAi");
+
+    // 6. Publika deltagare utan aktivitet på 6 månader. Aktivitet = senaste av skapad,
+    // inloggning (last_login_at fylls först sedan 2026-10-14), lektionsbesök och
+    // dagsaktivitet. Bara rena publika deltagarkonton: aldrig admin, redaktör eller
+    // läsbehörig, och aldrig en adress från en vitlistad domän.
+    $gransPub = "NOW() - INTERVAL " . GALLRING_PUBLIKA_MANADER . " MONTH";
+    $kandidater = $db->query("
+        SELECT u.id, u.email FROM $t.users u
+         WHERE u.access_mode = 'public_only'
+           AND COALESCE(u.is_admin, 0) = 0 AND COALESCE(u.is_editor, 0) = 0
+           AND COALESCE(u.role, 'student') NOT IN ('admin', 'super_admin', 'editor')
+           AND GREATEST(
+                 COALESCE(u.created_at, '1970-01-01'),
+                 COALESCE(u.last_login_at, '1970-01-01'),
+                 COALESCE((SELECT MAX(p.last_accessed) FROM $t.user_progress p WHERE p.user_id = u.id), '1970-01-01'),
+                 COALESCE((SELECT MAX(d.activity_date) FROM $t.daily_activity d WHERE d.user_id = u.id), '1970-01-01')
+               ) < $gransPub")->fetchAll(PDO::FETCH_ASSOC);
+    $publika = 0;
+    foreach ($kandidater as $k) {
+        $doman = substr(strrchr($k['email'], '@'), 1);
+        if ($doman === false || $doman === '' || isDomainAllowed($doman)) {
+            continue; // borde redan vara 'domain' – rör inte
+        }
+        if (!$torr) {
+            $r = deleteUserCompletely((int)$k['id']);
+            if (!$r['success']) {
+                throw new RuntimeException('kunde inte radera publik deltagare id ' . $k['id']);
+            }
+            try {
+                $db->prepare("DELETE FROM $t.login_codes WHERE email = ?")->execute([$k['email']]);
+            } catch (PDOException $e) { /* login_codes saknas före migrering 053 */ }
+        }
+        $publika++;
+    }
+    $res['publika deltagare raderade (6 mån utan aktivitet)'] = $publika;
 } catch (Throwable $e) {
     gLogg('FEL: ' . $e->getMessage());
     if (!$torr) {
