@@ -1559,3 +1559,11 @@ Ingen samtyckesetikett: kursägaren är personuppgiftsansvarig, Sambruk biträde
 - [x] 20 lektioner med "blocked:" sparat rättade 2026-12-08 (Thomas OK): kursdata ×4, Integritet och data ×11, Indata/Utdata (708), Data: ×4. updated_at orörd. Kopia före: backups/lessons-blocked-fore-rattning-20261208.sql. 0 kvar
 - [ ] Kvarstående i cleanHtml (utanför uppdraget): html_entity_decode av hela strängen överst gör att text som "&lt;p&gt;" i löptext blir en riktig tagg
 - [x] Commit 8f5c319 (2026-12-08): cleanHtml + test_sanering
+
+## Sambruks baskurser i Kopiera kurs (2026-12-14)
+- [x] copy_course.php: egen sektion "Sambruks baskurser" (tagg Baskurs, sambruk.se, bara aktiva), endast admin
+- [x] Visa om organisationen redan har en kopia (logg course_copied + titelmatchning) med länk till kopian
+- [x] Kopiera markerade/alla ej kopierade i ett svep (action copy_baskurser, servern validerar taggen)
+- [x] Knapp "Sambruks baskurser" i verktygsraden i courses.php
+- [x] Test i testmiljön (tests/test_baskurser.php) 21/21, test_insyn 105/105
+- [ ] Commit (väntar på Thomas)

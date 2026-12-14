@@ -212,6 +212,11 @@ require_once 'include/header.php';
             <a href="import.php" class="btn btn-sm btn-secondary">
                 <i class="bi bi-upload"></i> Importera kurs
             </a>
+            <?php if ($isAdmin || ($user['role'] ?? '') === 'super_admin'): ?>
+            <a href="copy_course.php#baskurser" class="btn btn-sm text-white" style="background-color: #3F7A11;">
+                <i class="bi bi-award"></i> Sambruks baskurser
+            </a>
+            <?php endif; ?>
             <a href="edit_course.php" class="btn btn-sm btn-primary">
                 <i class="bi bi-plus-lg"></i> Ny kurs
             </a>
