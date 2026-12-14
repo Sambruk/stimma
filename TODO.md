@@ -1566,4 +1566,4 @@ Ingen samtyckesetikett: kursägaren är personuppgiftsansvarig, Sambruk biträde
 - [x] Kopiera markerade/alla ej kopierade i ett svep (action copy_baskurser, servern validerar taggen)
 - [x] Knapp "Sambruks baskurser" i verktygsraden i courses.php
 - [x] Test i testmiljön (tests/test_baskurser.php) 21/21, test_insyn 105/105
-- [ ] Commit (väntar på Thomas)
+- [x] Commit 8362454 (2026-12-14)
