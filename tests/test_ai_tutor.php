@@ -9,6 +9,7 @@
  *  - andra anrop (anslutningstestet utan feature) går inte till tutorleverantören
  *  - utan AI_TUTOR_API_KEY används AI_* som förut
  *  - superadmins modellvy visar att tutorn går via Berget
+ *  - chattrutan varnar för personuppgifter (2026-12-17)
  */
 require __DIR__ . '/lib.php';
 reseed();
@@ -54,5 +55,11 @@ section('Superadmins modellvy');
 $s = new Client('super@sambruk.se');
 $s->get('/admin/ai_quotas.php');
 check(strpos($s->body, 'AI-tutorn går via') !== false && strpos($s->body, '127.0.0.1') !== false && strpos($s->body, 'mistralai/Mistral-Small-3.2-24B-Instruct-2506') !== false, 'visar leverantör och modell', snippet($s->body, 200));
+
+section('Varning om personuppgifter i chattrutan');
+$u->get('/lesson.php?id=1001');
+check($u->status === 200 && strpos($u->body, 'id="aiPrivacyNote"') !== false
+    && strpos($u->body, 'Skriv inte personuppgifter') !== false, 'varningen visas under chattrutan', (string)$u->status);
+check(strpos($u->body, 'aria-describedby="aiPrivacyNote"') !== false, 'fältet är kopplat till varningen (skärmläsare)');
 
 done();

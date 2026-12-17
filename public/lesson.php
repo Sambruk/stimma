@@ -1078,12 +1078,17 @@ $kanRedigeraKursen = $isPreviewMode && canEditCourse((int)$lesson['course_id']);
                             <textarea id="aiInput" class="form-control"
                                     placeholder="Skriv här för att chatta med AI..."
                                     rows="1"
+                                    aria-describedby="aiPrivacyNote"
                                     style="resize: none; overflow-y: hidden;"
                             ></textarea>
                             <button id="aiSendBtn" class="btn btn-primary">
                                 <i class="bi bi-send"></i>
                             </button>
                         </div>
+                        <?php /* 2026-12-17: det deltagaren skriver skickas oförändrat till AI-tjänsten (se ai_chat.php) */ ?>
+                        <p id="aiPrivacyNote" class="small text-muted mt-2 mb-0">
+                            <i class="bi bi-shield-exclamation me-1" aria-hidden="true"></i>Skriv inte personuppgifter eller annan känslig information. Det du skriver skickas till en extern AI-tjänst.
+                        </p>
                     </div>
                 </div>
                 <?php endif; ?>

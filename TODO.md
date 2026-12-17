@@ -1567,3 +1567,18 @@ Ingen samtyckesetikett: kursägaren är personuppgiftsansvarig, Sambruk biträde
 - [x] Knapp "Sambruks baskurser" i verktygsraden i courses.php
 - [x] Test i testmiljön (tests/test_baskurser.php) 21/21, test_insyn 105/105
 - [x] Commit 8362454 (2026-12-14)
+
+## Kurs 191 Penningtvätt – granskarens återkoppling (2026-12-15)
+- [x] Bankkontobyte "ska" → "bör" + rutinen styr metoden (motringning eller ändra/godkänn), även i sammanfattningen (lektion 1712)
+- [x] Lektion 1713: inledning "många lagar … några centrala exempel", fullständiga namn på 2008:206 och 2025:170, fler exempel (2007:612, 2023:456, 2024:307, 2025:1268 – kontrollerade mot SFS), quizparet med fullt lagnamn
+- [x] Välkomstsidan + kursbeskrivningen: tydligt att kursen är en introduktion
+- [x] Säkerhetskopia före: backups/kurs191-penningtvatt-fore-granskning-20261215.sql
+- [ ] Ev. samma "introduktion"-stycke i övriga baskurser (Thomas avgör)
+
+## Svar om MCP och OpenAI (2026-12-17)
+- [x] docs/svar/svar-mcp-och-openai-20261217.md – Stimma använder inte MCP; direkta API-anrop, inga verktyg; tutorn via Berget, kursgenerering via OpenAI EU
+- [x] Varning i AI-tutorn om personuppgifter – se nedan
+
+## Varning om personuppgifter i AI-tutorn (2026-12-17)
+- [x] Text under chattrutan i lesson.php (kopplad till fältet med aria-describedby)
+- [x] Test: tests/test_ai_tutor.php 14/14
