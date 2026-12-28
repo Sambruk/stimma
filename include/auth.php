@@ -350,6 +350,26 @@ function completeLogin(array $user, string $requestId): string {
         execute("DELETE FROM " . DB_DATABASE . ".public_registration_intents WHERE verification_token = ?", [$requestId]);
     }
 
+    // Övriga giltiga anmälningar för samma adress. Den som begär en ny kod på
+    // inloggningssidan, eller anmäler sig flera gånger, loggar ofta in med en annan
+    // kod än den anmälan hör till – koden bevisar ändå att adressen är deras
+    // (ärende kurs 139, 2026-12-22).
+    foreach (query(
+        "SELECT verification_token, course_id FROM " . DB_DATABASE . ".public_registration_intents
+         WHERE email = ? AND expires_at > NOW()",
+        [strtolower($user['email'])]
+    ) as $ovrig) {
+        grantPublicCourseAccess($user['id'], $ovrig['course_id']);
+        execute("DELETE FROM " . DB_DATABASE . ".public_registration_intents WHERE verification_token = ?", [$ovrig['verification_token']]);
+        if ($publicRedirectLesson === null) {
+            $c = queryOne("SELECT sequential_mode FROM " . DB_DATABASE . ".courses WHERE id = ?", [$ovrig['course_id']]);
+            if ($c && !empty($c['sequential_mode'])) {
+                $l = queryOne("SELECT id FROM " . DB_DATABASE . ".lessons WHERE course_id = ? ORDER BY sort_order ASC LIMIT 1", [$ovrig['course_id']]);
+                if ($l) $publicRedirectLesson = (int)$l['id'];
+            }
+        }
+    }
+
     if ($publicRedirectLesson) return 'lesson.php?id=' . $publicRedirectLesson;
     if (!empty($_SESSION['redirect_after_login'])) {
         // Same-origin-check: endast relativa URL:er eller samma host

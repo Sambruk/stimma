@@ -122,6 +122,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 execute("UPDATE " . DB_DATABASE . ".users SET name = ? WHERE id = ? AND (name IS NULL OR name = '')", [$name, $existing['id']]);
             }
 
+            // Redan inloggad med samma e-postadress (session eller kom-ihåg-mig):
+            // ge kursen direkt. Annars skickades en kod som aldrig behövde anges,
+            // och anmälan blev liggande oinlöst (ärende kurs 139, 2026-12-22).
+            $inloggad = null;
+            if (isLoggedIn()) {
+                $inloggad = strtolower((string)($_SESSION['user_email'] ?? ''));
+            } elseif ($ihagkommen = validateRememberToken()) {
+                createLoginSession($ihagkommen);
+                $inloggad = strtolower((string)$ihagkommen['email']);
+            }
+            if ($inloggad !== null && $inloggad === $email) {
+                $uid = (int)queryOne("SELECT id FROM " . DB_DATABASE . ".users WHERE email = ? LIMIT 1", [$email])['id'];
+                grantPublicCourseAccess($uid, (int)$course['id']);
+                logActivity($email, 'Publik anmälan till kurs ' . (int)$course['id']
+                    . ': informationen om personuppgifter kvitterad (ansvarig: ' . $ansvarig['namn'] . ')');
+                logActivity($email, 'Publik anmälan till kurs ' . (int)$course['id'] . ' inlöst direkt (redan inloggad)');
+                if (!empty($course['sequential_mode'])) {
+                    $forsta = queryOne("SELECT id FROM " . DB_DATABASE . ".lessons WHERE course_id = ? ORDER BY sort_order ASC LIMIT 1", [(int)$course['id']]);
+                    if ($forsta) redirect('lesson.php?id=' . (int)$forsta['id']);
+                }
+                redirect('index.php');
+                exit;
+            }
+
             // Skicka inloggningskod (2026-10-16). Registreringen kopplas till
             // kodbegärans request_id och fullföljs när koden godkänns
             // (completeLogin i auth.php). Koden skrivs in på inloggningssidan.
