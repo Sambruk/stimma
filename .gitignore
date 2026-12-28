@@ -32,7 +32,7 @@ allowed_domains.txt
 allowed_domains_manual.txt
 allowed_domains_crm.txt
 allowed_domains.txt.bak*
-SECURITY.md
+/SECURITY.md
 VULNERABILITIES.md
 REPORT.md
 CLEANUP-REPORT.md
