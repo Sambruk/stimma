@@ -415,8 +415,9 @@ function storeLogoUpload(array $file) {
         return ['filename' => null, 'error' => 'Ingen fil vald eller uppladdningsfel.'];
     }
     $extension = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-    if (!in_array($extension, ['png', 'jpg', 'jpeg', 'svg', 'webp'], true)) {
-        return ['filename' => null, 'error' => 'Ogiltigt format. Tillåtna: PNG, JPG, SVG, WebP.'];
+    // SVG tas inte emot: ordfilter släppte igenom <x:script> och onbegin (granskning 2026-12-28, fynd 9)
+    if (!in_array($extension, ['png', 'jpg', 'jpeg', 'webp'], true)) {
+        return ['filename' => null, 'error' => 'Ogiltigt format. Tillåtna: PNG, JPG, WebP.'];
     }
     if ($file['size'] > 2 * 1024 * 1024) {
         return ['filename' => null, 'error' => 'Filen är för stor. Max 2 MB.'];
@@ -903,6 +904,11 @@ function cleanHtml($html) {
     // Ta bort alla HTML-taggar förutom de tillåtna
     $html = strip_tags($html, '<' . implode('><', $allowedTags) . '>');
 
+    // Händelseattribut en gång till: strip_tags tar bort "<" inne i attribut,
+    // så "on<focus=" blev "onfocus=" först här (granskning 2026-12-28, fynd 2).
+    $html = preg_replace('/\s*on\w+\s*=\s*["\'][^"\']*["\']/i', '', $html);
+    $html = preg_replace('/\s*on\w+\s*=\s*[^\s>]*/i', '', $html);
+
     // Tillåtna CSS-egenskaper (för inline style-attribut)
     $allowedCssProperties = [
         'color', 'background-color', 'background',
@@ -950,7 +956,10 @@ function cleanHtml($html) {
                 $safe[] = $property . ': ' . $value;
             }
         }
-        return implode('; ', $safe);
+        // Escapas: värdet skrivs mellan dubbla citattecken i alla grenar nedan.
+        // Utan detta avslutade ett " i värdet attributet och resten blev nya
+        // attribut (onfocus=… autofocus) – säkerhetsgranskning 2026-12-28, fynd 2.
+        return htmlspecialchars(implode('; ', $safe), ENT_QUOTES, 'UTF-8');
     };
 
     /**
@@ -1204,8 +1213,25 @@ function getAllDomainSettings() {
  * @return string Domännamnet
  */
 function getUserDomain($email) {
-    $parts = explode('@', $email);
-    return isset($parts[1]) ? strtolower($parts[1]) : '';
+    // Texten efter SISTA @ – samma som inloggningskontrollen, SQL-frågorna och
+    // e-postservern. Förr användes första @, och "x@orgb.test@"@angripare.test
+    // gav orgb.test (säkerhetsgranskning 2026-12-28, fynd 3).
+    $email = (string)$email;
+    $pos = strrpos($email, '@');
+    return $pos === false ? '' : strtolower(substr($email, $pos + 1));
+}
+
+/**
+ * Strängare än FILTER_VALIDATE_EMAIL: exakt ett @, ingen citerad lokal del och
+ * bara vanliga tecken. Används där konton skapas eller loggar in
+ * (säkerhetsgranskning 2026-12-28, fynd 3 och 4: citerade adresser som
+ * "<img/src/onerror=…>"@x eller "x@orgb.test@"@x är giltiga enligt RFC).
+ */
+function arGiltigEpost($email): bool {
+    if (!is_string($email) || $email === '' || strlen($email) > 254) return false;
+    if (substr_count($email, '@') !== 1) return false;
+    if (!preg_match("/^[A-Za-z0-9._%+'-]{1,64}@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}$/", $email)) return false;
+    return filter_var($email, FILTER_VALIDATE_EMAIL) !== false;
 }
 
 /**
@@ -4879,4 +4905,105 @@ function performUserSync(array $users, string $domain, bool $deactivateMissing, 
             'error' => 'Ett internt fel uppstod vid synkronisering.'
         ];
     }
+}
+
+// ---------------------------------------------------------------------------
+// Bildfiler i public/upload/ (säkerhetsgranskning 2026-12-28, fynd 1)
+//
+// Bakgrund: kursbild och lärvägsbild sparades med klientens filnamn och
+// ändelse (x.php behöll .php), och bildnamn från formulär/import användes
+// ostädade vid radering av "gammal bild". Med namnet ".htaccess" eller
+// "../../…" gick det att radera skyddsfilen i upload/ eller filer utanför.
+// Regel nu: ett bildnamn används bara om det är ett rent filnamn med
+// bildändelse, och nya uppladdningar får alltid ett slumpat namn med en
+// ändelse som bestäms av filens innehåll.
+// ---------------------------------------------------------------------------
+
+/**
+ * Returnerar namnet om det är ett säkert bildfilnamn i upload/, annars null.
+ * Befintliga namn med mellanslag och å/ä/ö godtas (finns i drift).
+ */
+function sakertBildnamn($namn): ?string {
+    if (!is_string($namn) || $namn === '') return null;
+    if ($namn !== basename($namn)) return null;          // inga kataloger
+    if (str_contains($namn, "\0")) return null;
+    if (!preg_match('/^[^.\/\\\\][^\/\\\\]*\.(jpe?g|png|gif|webp)$/iu', $namn)) return null;
+    return $namn;
+}
+
+/**
+ * Raderar en bild i upload/ om namnet är säkert och ingen annan kurs,
+ * lektion eller lärväg använder samma fil (kopierade kurser delar bild).
+ */
+function raderaUppladdadBild($namn): void {
+    $namn = sakertBildnamn($namn);
+    if ($namn === null) return;
+    $anvandningar = 0;
+    foreach (['courses', 'lessons', 'learning_paths'] as $tabell) {
+        try {
+            $r = queryOne("SELECT COUNT(*) AS n FROM " . DB_DATABASE . ".$tabell WHERE image_url = ?", [$namn]);
+            $anvandningar += (int)($r['n'] ?? 0);
+        } catch (Throwable $e) {
+            return; // osäkert läge → radera inget
+        }
+    }
+    // Anroparen har ännu inte bytt bild i databasen: en användning = bara den egna raden.
+    if ($anvandningar > 1) return;
+    $sokvag = ROOT_PATH . '/public/upload/' . $namn;
+    if (is_file($sokvag)) @unlink($sokvag);
+}
+
+/**
+ * Tar emot en uppladdad bild från $_FILES[...]. Typen bestäms av innehållet
+ * (getimagesize), namnet slumpas. Returnerar filnamnet eller null med $fel satt.
+ */
+function sparaUppladdadBild(array $fil, ?string &$fel, int $maxBytes = 5242880): ?string {
+    $fel = null;
+    if (($fil['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file($fil['tmp_name'] ?? '')) {
+        $fel = 'Bilden kunde inte laddas upp.';
+        return null;
+    }
+    if (($fil['size'] ?? 0) > $maxBytes) {
+        $fel = 'Bilden får inte vara större än ' . round($maxBytes / 1048576) . ' MB.';
+        return null;
+    }
+    $info = @getimagesize($fil['tmp_name']);
+    $andelser = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_GIF => 'gif', IMAGETYPE_WEBP => 'webp'];
+    if ($info === false || !isset($andelser[$info[2]])) {
+        $fel = 'Filen är inte en giltig bild. Endast JPG, PNG, GIF och WebP är tillåtna.';
+        return null;
+    }
+    $namn = bin2hex(random_bytes(16)) . '.' . $andelser[$info[2]];
+    $mal = ROOT_PATH . '/public/upload/' . $namn;
+    if (!move_uploaded_file($fil['tmp_name'], $mal)) {
+        $fel = 'Kunde inte spara bilden. Kontrollera filrättigheter på servern.';
+        return null;
+    }
+    @chmod($mal, 0644);
+    return $namn;
+}
+
+/**
+ * Raderar en lektions video- eller ljudfil i upload/videos|audio om namnet är
+ * ett rent mediefilnamn och ingen annan lektion använder samma fil.
+ * $typ: 'video' eller 'audio'. (Säkerhetsgranskning 2026-12-28, fynd 1.)
+ */
+function sakertMedienamn($namn, string $typ): ?string {
+    if (!is_string($namn) || $namn === '' || $namn !== basename($namn) || str_contains($namn, "\0")) return null;
+    $andelser = $typ === 'video' ? 'mp4|webm' : 'mp3|m4a|ogg|wav|webm|aac';
+    return preg_match('/^[^.\/\\\\][^\/\\\\]*\.(' . $andelser . ')$/iu', $namn) ? $namn : null;
+}
+
+function raderaLektionsmedia($namn, string $typ): void {
+    $namn = sakertMedienamn($namn, $typ);
+    if ($namn === null) return;
+    $kolumn = $typ === 'video' ? 'video_url' : 'audio_url';
+    try {
+        $r = queryOne("SELECT COUNT(*) AS n FROM " . DB_DATABASE . ".lessons WHERE $kolumn = ?", [$namn]);
+    } catch (Throwable $e) {
+        return;
+    }
+    if ((int)($r['n'] ?? 0) > 1) return;
+    $sokvag = ROOT_PATH . '/public/upload/' . ($typ === 'video' ? 'videos' : 'audio') . '/' . $namn;
+    if (is_file($sokvag)) @unlink($sokvag);
 }

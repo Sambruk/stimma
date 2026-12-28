@@ -80,7 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $email = trim(strtolower($_POST['email'] ?? ''));
         $name = trim($_POST['name'] ?? '');
 
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        if (!arGiltigEpost($email)) {
             $error = 'Ange en giltig e-postadress.';
         } elseif ($name === '' || mb_strlen($name) < 2) {
             $error = 'Ange ditt namn.';

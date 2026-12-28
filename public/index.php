@@ -109,7 +109,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($rateLimitError) {
             $error = $rateLimitError;
             logActivity($email, "Rate limit exceeded for login attempt", ['ip' => $_SERVER['REMOTE_ADDR']]);
-        } elseif (filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        } elseif (arGiltigEpost($email)) {
             $user = queryOne("SELECT id, role, is_admin, access_mode FROM " . DB_DATABASE . ".users WHERE email = ?", [$email]);
             $nyttKonto = false;
             $domain = substr(strrchr($email, "@"), 1);

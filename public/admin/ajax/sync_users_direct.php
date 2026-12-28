@@ -117,7 +117,7 @@ $emailsSeen = [];
 
 foreach ($users as $i => $u) {
     $email = strtolower(trim($u['email'] ?? ''));
-    if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+    if ($email === '' || !arGiltigEpost($email)) {
         $errors[] = 'Rad ' . ($i + 1) . ': ogiltig e-post "' . ($u['email'] ?? '') . '"';
         continue;
     }

@@ -694,10 +694,10 @@ document.addEventListener('DOMContentLoaded', function() {
                     <div class="mb-3">
                         <label for="domainLogoFile" class="form-label" data-logo-field="file-label">Ladda upp egen logga</label>
                         <input type="file" class="form-control" id="domainLogoFile" name="logo"
-                               accept=".png,.jpg,.jpeg,.svg,.webp,image/png,image/jpeg,image/svg+xml,image/webp"
+                               accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
                                aria-describedby="domainLogoFileHelp">
                         <div id="domainLogoFileHelp" class="form-text">
-                            PNG, JPG, SVG eller WebP, max 2 MB. Visas som högst 48 px hög i sidhuvudet
+                            PNG, JPG eller WebP, max 2 MB. Visas som högst 48 px hög i sidhuvudet
                             och på utbildningsbevisen. Liggande format med genomskinlig bakgrund blir bäst.
                         </div>
                     </div>

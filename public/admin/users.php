@@ -71,6 +71,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !validateCsrfToken($_POST['csrf_tok
     exit;
 }
 
+// En vanlig administratör får aldrig ändra eller radera en superadministratör.
+// Knappen döljs i listan, men handlarna nedan kontrollerade bara domänen
+// (säkerhetsgranskning 2026-12-28, fynd 6). Gäller alla åtgärder med user_id.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$isSuperAdmin && isset($_POST['user_id'])) {
+    $malRoll = queryOne("SELECT role FROM " . DB_DATABASE . ".users WHERE id = ?", [(int)$_POST['user_id']]);
+    if (($malRoll['role'] ?? '') === 'super_admin') {
+        $_SESSION['message'] = 'Du kan inte ändra eller radera en superadministratör.';
+        $_SESSION['message_type'] = 'danger';
+        header('Location: users.php');
+        exit;
+    }
+}
+
 // Sidtitel sätts senare efter domänfilter har hanterats
 
 // Hantera radering av användare (SECURITY FIX: Changed from GET to POST with CSRF validation)
@@ -338,7 +351,7 @@ if (isset($_POST['action']) && $_POST['action'] === 'create_user') {
     } else {
         // Superadmin kan ange full e-postadress
         $email = $inputValue;
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        if (!arGiltigEpost($email)) {
             $error = 'Ange en giltig e-postadress.';
         }
     }

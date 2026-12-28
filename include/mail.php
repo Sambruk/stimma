@@ -109,7 +109,19 @@ function mailDotStuff($data) {
  * @param string|null $textMessage Textversion. Utelämnad skapas den ur HTML:en.
  * @return bool True om det lyckades, false vid fel
  */
+/**
+ * Tar bort radbrytningar och andra styrtecken ur ett rubrikvärde. En kurstitel
+ * med CR/LF kunde annars lägga till rubriker (Reply-To) och starta en egen
+ * mejlkropp (säkerhetsgranskning 2026-12-28, fynd 11).
+ */
+function mailRensaRubrik($varde) {
+    return trim(preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string)$varde));
+}
+
 function sendSmtpMail($to, $subject, $message, $from = null, $fromName = null, $textMessage = null) {
+    $to = mailRensaRubrik($to); $subject = mailRensaRubrik($subject);
+    $from = $from !== null ? mailRensaRubrik($from) : null; $fromName = $fromName !== null ? mailRensaRubrik($fromName) : null;
+
     // Hämta inställningar från .env
     $host = getenv('MAIL_HOST') ?: 'localhost';
     $port = getenv('MAIL_PORT') ?: 25;
@@ -344,6 +356,9 @@ function sendSmtpMail($to, $subject, $message, $from = null, $fromName = null, $
  * @return bool True om det lyckades, false vid fel
  */
 function sendSmtpMailWithAttachment($to, $subject, $message, $attachments = [], $from = null, $fromName = null, $textMessage = null) {
+    $to = mailRensaRubrik($to); $subject = mailRensaRubrik($subject);
+    $from = $from !== null ? mailRensaRubrik($from) : null; $fromName = $fromName !== null ? mailRensaRubrik($fromName) : null;
+
     // Om inga bilagor, använd vanlig funktion
     if (empty($attachments)) {
         return sendSmtpMail($to, $subject, $message, $from, $fromName, $textMessage);

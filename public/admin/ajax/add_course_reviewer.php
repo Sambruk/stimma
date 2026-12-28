@@ -23,7 +23,7 @@ if (!isset($_POST['csrf_token']) || !validateCsrfToken($_POST['csrf_token'])) {
 $userEmail = $_SESSION['user_email'];
 $courseId = (int)($_POST['course_id'] ?? 0);
 $email = strtolower(trim($_POST['email'] ?? ''));
-if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+if (!arGiltigEpost($email)) {
     echo json_encode(['success' => false, 'message' => 'Ogiltig e-postadress.']);
     exit;
 }

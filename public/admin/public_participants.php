@@ -287,7 +287,13 @@ require_once 'include/header.php';
     modal.addEventListener('show.bs.modal', function() {
         const selected = Array.from(checks).filter(c => c.checked);
         modalCount.textContent = selected.length;
-        modalList.innerHTML = selected.map(c => '<li>' + c.dataset.email + '</li>').join('');
+        // textContent, inte innerHTML: e-postadressen kommer från en utomstående
+        // (säkerhetsgranskning 2026-12-28, fynd 4 – skript i citerad lokal del).
+        modalList.replaceChildren(...selected.map(c => {
+            const li = document.createElement('li');
+            li.textContent = c.dataset.email;
+            return li;
+        }));
     });
 
     initConfirmDestructive(modal);

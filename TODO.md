@@ -1582,3 +1582,34 @@ Ingen samtyckesetikett: kursägaren är personuppgiftsansvarig, Sambruk biträde
 ## Varning om personuppgifter i AI-tutorn (2026-12-17)
 - [x] Text under chattrutan i lesson.php (kopplad till fältet med aria-describedby)
 - [x] Test: tests/test_ai_tutor.php 14/14
+
+## Publik anmälan löses inte in (ärende Åtvidaberg kurs 139, 2026-12-22)
+- [x] Ge användare 1268 åtkomst till kurs 139 (grantPublicCourseAccess) – klart 2026-12-22 10:46
+- [x] public_register.php: inloggad med samma e-post (session eller kom-ihåg-mig) → kursen direkt, ingen kod
+- [x] completeLogin: lös in alla giltiga anmälningar för e-postadressen, inte bara kodens
+- [x] Test tests/test_publik_anmalan.php 16/16 (+ inloggning 45, publik_kurs 5, vitlista 32)
+- [x] Commit f26831d (2026-12-28)
+
+## Extern säkerhetsgranskning (mot 31c0d36, inkom 2026-12-28)
+Rapporten: 14 fynd. Kedja 4+1 = utomstående → kod på servern. Kontroll 2026-12-28: inga spår av utnyttjande (upload/.htaccess orörd, inga php/html/svg i upload, inga e-postadresser med " < eller flera @).
+- [x] F1: upload-regler i config/vhost.conf (AllowOverride None, engine off, bara bild/ljud/video) – live 2026-12-28. OBS -FollowSymLinks gav 403 på allt (~1 min, återställt)
+- [x] F1: edit_course.php + edit_learning_path.php: sparaUppladdadBild() (getimagesize, slumpat namn)
+- [x] F1: sakertBildnamn()/raderaUppladdadBild() i edit_lesson, edit_course, edit_learning_path, import; delade bilder (kopierade kurser) raderas inte längre. Video/ljud: sakertMedienamn()/raderaLektionsmedia() i edit_lesson + delete_lesson
+- [x] F4: public_participants.php – raderingsdialogen med textContent (övriga admin-JS genomsökta, inget mer)
+- [x] F2: cleanHtml – $sanitizeStyle escapar (htmlspecialchars), on*-borttagning även efter strip_tags. Körs vid visning → gäller befintligt innehåll; DB genomsökt, inget skadligt. (Senare: byta till HTML Purifier + CSP)
+- [x] F3: getUserDomain() = sista @ (+ header.php, import.php); arGiltigEpost() vid inloggning, publik registrering, users.php, API-synk, synkverktyget, läsbehörig-batch, redaktör, granskare, sökning. 1223/1223 befintliga konton godkänns
+- [x] F5: domainCoversEmailDomain – underdomän (eller mellanled) registrerad i organization_domains på annan org nekas; påverkar även api_keys.php (rätt)
+- [x] F6: users.php – gemensam spärr före alla handlare: icke-superadmin får inte röra role=super_admin
+- [x] F7 (Thomas val 2026-12-28): ingen dygnsspärr – efter 20 fel ett försök per kod; nya koder 5/timme per webbläsare + 8/timme per adress. test_inloggning uppdaterat, granskningstestet har utelåsningsfallet
+- [x] F8: PUB-signering – signer_phone måste = sms_verified_phone (normaliserat), verifieringen gäller 30 min
+- [x] F9: SVG nekas i upload/ av vhost + tas inte längre emot som ikon (organization_icon) eller logga (storeLogoUpload, domains). Inga SVG fanns i drift
+- [x] F10: pub_agreement_ajax kräver is_admin; max 10 sms/konto/dygn räknat i logs ('PUB-SMS skickat')
+- [x] F11: mail.php – mailRensaRubrik() på to/subject/from i båda sändfunktionerna; titlar (kurs, lektion, lärväg) sparas utan styrtecken
+- [x] F12: pptx_extractor – max 300 slides, 10 MB per bild (statName före läsning), 200 MB totalt, samma bild skrivs en gång, getimagesizefromstring-kontroll
+- [x] F13: remember_token Secure via X-Forwarded-Proto (HSTS skickas redan av nginx, http→301)
+- [x] F14: nya intygsnummer med random_bytes(8). Befintliga nummer ligger kvar (kan finnas i delade PDF:er) – ev. gräns för misslyckade uppslag i certificate.php
+- [x] Test: tests/test_granskning_20261228.php 29/29 (granskarens poc-fall); hela sviten 0 fel
+- [x] Commit + push (2026-12-28). Ändringarna var live redan innan (koden körs direkt)
+- [ ] Senare: HTML Purifier i stället för cleanHtml, CSP; AI-tutorns ai_prompt från DB (rapportens avsnitt 4); import.php ZIP-storlek före uppackning
+- [ ] Boka tid: egen rapport med 11 fynd (1–3 först) – inte påbörjad
+- [ ] Svar till granskaren + security.txt (önskemål om krypterad rapportväg)

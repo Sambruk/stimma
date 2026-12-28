@@ -26,7 +26,7 @@ if (!isset($_POST['course_id']) || !isset($_POST['email'])) {
 
 $courseId = (int)$_POST['course_id'];
 $newEditorEmail = strtolower(trim($_POST['email']));
-if (!filter_var($newEditorEmail, FILTER_VALIDATE_EMAIL)) {
+if (!arGiltigEpost($newEditorEmail)) {
     echo json_encode(['success' => false, 'message' => 'Ogiltig e-postadress.']);
     exit;
 }

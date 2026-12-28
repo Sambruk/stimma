@@ -82,18 +82,12 @@ if (!$lessonCourse || !userCanModifyCourse($lessonCourse)) {
 try {
     // Delete local video file if applicable
     if (($lesson['video_type'] ?? '') === 'local' && !empty($lesson['video_url'])) {
-        $videoPath = __DIR__ . '/../upload/videos/' . basename($lesson['video_url']);
-        if (file_exists($videoPath)) {
-            unlink($videoPath);
-        }
+        raderaLektionsmedia($lesson['video_url'], 'video');
     }
 
     // Delete audio file if applicable
     if (!empty($lesson['audio_url'])) {
-        $audioPath = __DIR__ . '/../upload/audio/' . basename($lesson['audio_url']);
-        if (file_exists($audioPath)) {
-            unlink($audioPath);
-        }
+        raderaLektionsmedia($lesson['audio_url'], 'audio');
     }
 
     execute("START TRANSACTION");

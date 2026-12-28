@@ -55,6 +55,19 @@ function pptxExtractSlides(string $pptxPath, string $imageOutDir): array {
     }
     ksort($slideEntries, SORT_NUMERIC);
 
+    // Gränser (säkerhetsgranskning 2026-12-28, fynd 12): 50 MB-gränsen gällde
+    // bara den packade filen. En liten fil kunde skriva hundratals MB, eftersom
+    // samma bild skrevs en gång per bild-slide.
+    $maxSlides = 300;
+    $maxBildBytes = 10 * 1024 * 1024;    // per bild, opackad
+    $maxTotaltBytes = 200 * 1024 * 1024; // allt som skrivs till disk
+    if (count($slideEntries) > $maxSlides) {
+        $zip->close();
+        throw new Exception("PowerPoint-filen har fler än $maxSlides bilder (slides).");
+    }
+    $skrivetTotalt = 0;
+    $redanSkrivna = []; // samma bild i flera slides skrivs bara en gång
+
     if (!is_dir($imageOutDir)) {
         @mkdir($imageOutDir, 0755, true);
     }
@@ -98,7 +111,18 @@ function pptxExtractSlides(string $pptxPath, string $imageOutDir): array {
         $imageFilename = null;
         if ($imageRel) {
             $imagePath = pptxResolveRelTarget('ppt/slides/', $imageRel);
-            $imageBytes = $zip->getFromName($imagePath);
+            $stat = $zip->statName($imagePath);
+            $imageBytes = false;
+            if (isset($redanSkrivna[$imagePath])) {
+                $imageFilename = $redanSkrivna[$imagePath];
+            } elseif ($stat && $stat['size'] > 0 && $stat['size'] <= $maxBildBytes
+                      && $skrivetTotalt + $stat['size'] <= $maxTotaltBytes) {
+                $imageBytes = $zip->getFromName($imagePath);
+                // Måste vara en riktig bild, inte vilka bytes som helst
+                if ($imageBytes !== false && @getimagesizefromstring($imageBytes) === false) {
+                    $imageBytes = false;
+                }
+            }
             if ($imageBytes !== false && strlen($imageBytes) > 0) {
                 $ext = strtolower(pathinfo($imagePath, PATHINFO_EXTENSION));
                 if (!in_array($ext, ['png', 'jpg', 'jpeg', 'gif', 'webp'], true)) {
@@ -108,6 +132,8 @@ function pptxExtractSlides(string $pptxPath, string $imageOutDir): array {
                 $target = rtrim($imageOutDir, '/') . '/' . $imageFilename;
                 if (file_put_contents($target, $imageBytes) !== false) {
                     @chmod($target, 0644);
+                    $skrivetTotalt += strlen($imageBytes);
+                    $redanSkrivna[$imagePath] = $imageFilename;
                 } else {
                     $imageFilename = null;
                 }

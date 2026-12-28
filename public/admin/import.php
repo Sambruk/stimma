@@ -294,8 +294,7 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'
             }
 
             // Hämta organization_domain från användarens e-post
-            $emailParts = explode('@', $_SESSION['user_email']);
-            $organizationDomain = isset($emailParts[1]) ? $emailParts[1] : '';
+            $organizationDomain = getUserDomain($_SESSION['user_email']); // sista @ (granskning 2026-12-28, fynd 3)
 
             // Mappa kursens image_url
             $courseImageUrl = $data['course']['image_url'] ?? null;
@@ -304,6 +303,11 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'
                 if (isset($imageMapping[$courseImgFile])) {
                     $courseImageUrl = $imageMapping[$courseImgFile];
                 }
+            }
+            // Säkerhetsgranskning 2026-12-28 (fynd 1): ett namn som inte kom från
+            // paketet godtas bara om det är ett säkert bildnamn som finns i upload/.
+            if (!empty($courseImageUrl) && (sakertBildnamn($courseImageUrl) === null || !is_file(ROOT_PATH . '/public/upload/' . $courseImageUrl))) {
+                $courseImageUrl = null;
             }
 
             // Ursprungsorganisation: om exportfilen innehåller fältet (exporterat
@@ -361,6 +365,11 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'
                         if (isset($imageMapping[$lessonImgFile])) {
                             $lessonImageUrl = $imageMapping[$lessonImgFile];
                         }
+                    }
+                    // Säkerhetsgranskning 2026-12-28 (fynd 1): ett namn som inte kom från
+                    // paketet godtas bara om det är ett säkert bildnamn som finns i upload/.
+                    if (!empty($lessonImageUrl) && (sakertBildnamn($lessonImageUrl) === null || !is_file(ROOT_PATH . '/public/upload/' . $lessonImageUrl))) {
+                        $lessonImageUrl = null;
                     }
 
                     // Mappa inline-bilder i content

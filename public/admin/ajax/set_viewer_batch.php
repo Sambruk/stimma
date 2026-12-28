@@ -113,7 +113,7 @@ foreach ($body['entries'] as $i => $entry) {
     $rad = $i + 1;
     $email = strtolower(trim((string)($entry['email'] ?? '')));
 
-    if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+    if ($email === '' || !arGiltigEpost($email)) {
         $errors[] = 'Rad ' . $rad . ': ogiltig e-post "' . ($entry['email'] ?? '') . '"';
         continue;
     }

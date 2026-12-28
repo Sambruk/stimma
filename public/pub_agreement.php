@@ -108,6 +108,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['sign_agreement'])) {
     if (empty($signerPhone) && !empty($_SESSION['sms_phone_raw'])) {
         $signerPhone = $_SESSION['sms_phone_raw'];
     }
+    // Undertecknarens mobilnummer måste vara det som verifierades med sms-koden.
+    // Förr kontrollerades bara att någon kod verifierats i sessionen, och vilket
+    // nummer som helst kunde anges (granskning 2026-12-28, fynd 8).
+    $verifieratNummer = $_SESSION['sms_verified_phone'] ?? null;
+    if ($smsVerified && (!$verifieratNummer || normalizePhoneNumber($signerPhone) !== $verifieratNummer)) {
+        $errors[] = 'Undertecknarens mobilnummer måste vara samma nummer som verifierades med sms-koden.';
+    }
+    // Verifieringen gäller i 30 minuter.
+    if ($smsVerified && (time() - (int)($_SESSION['sms_verified_at'] ?? 0)) > 1800) {
+        $errors[] = 'SMS-verifieringen har gått ut. Skicka en ny kod.';
+    }
     if (empty($signerName) && !empty($currentUser['name'])) {
         $signerName = $currentUser['name'];
     }

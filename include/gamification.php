@@ -209,7 +209,7 @@ function recordCourseCompletion($userId, $courseId) {
     }
 
     // Generera diplomnummer
-    $certNumber = 'STIMMA-' . date('Y') . '-' . str_pad($userId, 4, '0', STR_PAD_LEFT) . '-' . str_pad($courseId, 4, '0', STR_PAD_LEFT) . '-' . strtoupper(substr(md5(time()), 0, 6));
+    $certNumber = 'STIMMA-' . date('Y') . '-' . str_pad($userId, 4, '0', STR_PAD_LEFT) . '-' . str_pad($courseId, 4, '0', STR_PAD_LEFT) . '-' . strtoupper(bin2hex(random_bytes(8))); // slumpat, inte md5(time()) (granskning 2026-12-28, fynd 14)
 
     // Skapa diplom
     $certId = execute("INSERT INTO " . DB_DATABASE . ".certificates

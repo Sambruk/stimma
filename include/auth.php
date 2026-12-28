@@ -80,9 +80,17 @@ function loginLinkValidityText(): string {
 // kod (session, kom-ihåg-mig, last_login_at) är detsamma som förut.
 // =============================================================================
 
-const LOGIN_CODE_MAX_ATTEMPTS = 5;      // felaktiga försök per kod
-const LOGIN_CODE_MAX_PER_HOUR = 5;      // nya koder per adress och timme
-const LOGIN_CODE_MAX_FAILS_PER_DAY = 20; // felaktiga försök per adress och dygn
+// Spärrarna (säkerhetsgranskning 2026-12-28, fynd 7): förr spärrades adressen
+// ett dygn efter 20 fel och efter 5 koder i timmen, oavsett webbläsare – vem som
+// helst som kände adressen kunde låsa ute personen. Nu spärras ingen adress:
+//  - efter 20 fel per dygn får varje ny kod bara ETT försök (gissning ≈ 8/timme,
+//    ungefär 1 på 5 000 per dygn, och varje försök syns som ett mejl hos personen)
+//  - gränsen för nya koder räknas per webbläsare (5/timme), med en högre gräns
+//    per adress (8/timme) mot mejlspam.
+const LOGIN_CODE_MAX_ATTEMPTS = 5;      // felaktiga försök per kod (normalt)
+const LOGIN_CODE_MAX_PER_HOUR = 5;      // nya koder per webbläsare och timme
+const LOGIN_CODE_MAX_PER_HOUR_ADDRESS = 8; // nya koder per adress och timme, alla webbläsare
+const LOGIN_CODE_MAX_FAILS_PER_DAY = 20; // därefter ett försök per kod
 const LOGIN_CODE_DUPLICATE_SECONDS = 30; // samma webbläsare får ingen ny kod inom denna tid (dubbelklick)
 
 /** Slumpvärdet som binder en kod till den här webbläsarens session. */
@@ -93,8 +101,8 @@ function loginCodeBinding(): string {
     return hash('sha256', $_SESSION['login_code_binding']);
 }
 
-/** Har adressen gjort för många felaktiga försök det senaste dygnet? */
-function loginCodeLockedOut(string $email): bool {
+/** Har adressen gjort många felaktiga försök det senaste dygnet? (då: ett försök per kod) */
+function loginCodeManyFailures(string $email): bool {
     $row = queryOne(
         "SELECT COALESCE(SUM(attempts), 0) AS n FROM " . DB_DATABASE . ".login_codes
          WHERE email = ? AND created_at > NOW() - INTERVAL 1 DAY",
@@ -117,10 +125,6 @@ function sendLoginCode(string $email): array {
     $email = strtolower(trim($email));
     $expiryMinutes = (int)getenv('AUTH_TOKEN_EXPIRY_MINUTES') ?: 15;
 
-    if (loginCodeLockedOut($email)) {
-        logActivity($email, "Inloggningskod nekad: för många felaktiga försök");
-        return ['ok' => false, 'request_id' => null, 'error' => 'locked'];
-    }
 
     // Dubbel postning (dubbelklick, klick + Enter): har samma webbläsare nyss fått
     // en kod skickas ingen ny, annars gör den andra koden den första ogiltig och
@@ -139,10 +143,12 @@ function sendLoginCode(string $email): array {
     }
 
     $senaste = queryOne(
-        "SELECT COUNT(*) AS n FROM " . DB_DATABASE . ".login_codes WHERE email = ? AND created_at > NOW() - INTERVAL 1 HOUR",
-        [$email]
+        "SELECT COUNT(*) AS n, COALESCE(SUM(binding_hash = ?), 0) AS egna FROM " . DB_DATABASE . ".login_codes
+         WHERE email = ? AND created_at > NOW() - INTERVAL 1 HOUR",
+        [loginCodeBinding(), $email]
     );
-    if ((int)($senaste['n'] ?? 0) >= LOGIN_CODE_MAX_PER_HOUR) {
+    if ((int)($senaste['egna'] ?? 0) >= LOGIN_CODE_MAX_PER_HOUR
+        || (int)($senaste['n'] ?? 0) >= LOGIN_CODE_MAX_PER_HOUR_ADDRESS) {
         logActivity($email, "Inloggningskod nekad: för många koder senaste timmen");
         return ['ok' => false, 'request_id' => null, 'error' => 'rate'];
     }
@@ -252,10 +258,7 @@ function verifyLoginCode(string $email, string $code): array {
     $code = preg_replace('/\D/', '', $code);
     $nej = fn(string $e) => ['user' => null, 'request_id' => null, 'error' => $e];
 
-    if (loginCodeLockedOut($email)) {
-        logActivity($email, "Misslyckad inloggning: för många felaktiga koder");
-        return $nej('locked');
-    }
+    $maxForsok = loginCodeManyFailures($email) ? 1 : LOGIN_CODE_MAX_ATTEMPTS;
 
     $row = queryOne(
         "SELECT id, request_id, code_hash, attempts FROM " . DB_DATABASE . ".login_codes
@@ -263,7 +266,7 @@ function verifyLoginCode(string $email, string $code): array {
          ORDER BY id DESC LIMIT 1",
         [$email, loginCodeBinding()]
     );
-    if (!$row || (int)$row['attempts'] >= LOGIN_CODE_MAX_ATTEMPTS) {
+    if (!$row || (int)$row['attempts'] >= $maxForsok) {
         logActivity($email, "Misslyckad inloggning: ingen giltig kod");
         return $nej('expired');
     }
@@ -271,7 +274,7 @@ function verifyLoginCode(string $email, string $code): array {
     if (strlen($code) !== 6 || !hash_equals($row['code_hash'], hash('sha256', $row['request_id'] . $code))) {
         execute("UPDATE " . DB_DATABASE . ".login_codes SET attempts = attempts + 1 WHERE id = ?", [$row['id']]);
         logActivity($email, "Misslyckad inloggning: fel kod");
-        return $nej((int)$row['attempts'] + 1 >= LOGIN_CODE_MAX_ATTEMPTS ? 'expired' : 'invalid');
+        return $nej((int)$row['attempts'] + 1 >= $maxForsok ? 'expired' : 'invalid');
     }
 
     // Engångs: förbruka koden innan något annat görs. Villkoret på used_at gör att
@@ -480,7 +483,12 @@ function createRememberToken($userId, $hours = null) {
     if ($result) {
         // Sätt cookie med token
         $cookieExpiry = time() + ($hours * 3600);
-        $secure = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+        // Samma test som sessionskakan i config.php: TLS slutar i nginx, så
+        // $_SERVER['HTTPS'] är aldrig satt och Secure saknades (granskning 2026-12-28, fynd 13).
+        $forwardedProto = strtolower(trim(explode(',', $_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')[0]));
+        $secure = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || $forwardedProto === 'https'
+            || (int)($_SERVER['HTTP_X_FORWARDED_PORT'] ?? 0) === 443;
 
         setcookie(
             'remember_token',

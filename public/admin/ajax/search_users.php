@@ -67,7 +67,7 @@ $users = queryAll(
 // bland andra organisationers användare. Finns inget konto men domänen är
 // ansluten till Stimma skapas kontot när redaktören läggs till.
 $exaktAdress = strtolower(trim($_GET['search']));
-if (($_GET['lage'] ?? '') === 'redaktor' && filter_var($exaktAdress, FILTER_VALIDATE_EMAIL)
+if (($_GET['lage'] ?? '') === 'redaktor' && arGiltigEpost($exaktAdress)
     && $exaktAdress !== strtolower($_SESSION['user_email'])
     && !in_array($exaktAdress, array_map('strtolower', array_column($users, 'email')), true)) {
     $adressDoman = substr(strrchr($exaktAdress, '@'), 1);
@@ -89,7 +89,7 @@ if (($_GET['lage'] ?? '') === 'redaktor' && filter_var($exaktAdress, FILTER_VALI
 }
 
 // Om inga användare hittades, kontrollera om söksträngen är en e-postadress
-if (empty($users) && filter_var($search, FILTER_VALIDATE_EMAIL)) {
+if (empty($users) && arGiltigEpost($search)) {
     echo json_encode([
         'success' => true, 
         'users' => [], 

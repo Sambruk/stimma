@@ -150,7 +150,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
-    $title = trim($_POST['title'] ?? '');
+    $title = trim(preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string)($_POST['title'] ?? ''))); // inga radbrytningar (granskning 2026-12-28, fynd 11)
     $description = trim($_POST['description'] ?? '');
     $completionContentRaw = trim($_POST['completion_content'] ?? '');
     // Behandla tomt / bara whitespace / tom <p>-tagg som NULL → default-text används.
@@ -233,32 +233,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ];
                 $error = $uploadErrors[$_FILES['image']['error']] ?? 'Okänt uppladdningsfel (kod: ' . $_FILES['image']['error'] . ')';
             } else {
-                $allowedTypes = ['image/jpeg', 'image/png', 'image/gif'];
-                $maxSize = 5 * 1024 * 1024; // 5MB
-
-                if (!in_array($_FILES['image']['type'], $allowedTypes)) {
-                    $error = 'Endast JPG, PNG och GIF bilder är tillåtna. Filtyp: ' . $_FILES['image']['type'];
-                } elseif ($_FILES['image']['size'] > $maxSize) {
-                    $error = 'Bilden får inte vara större än 5MB. Storlek: ' . round($_FILES['image']['size'] / 1024 / 1024, 2) . ' MB';
+                // Säkerhetsgranskning 2026-12-28 (fynd 1): typen bestäms av
+                // innehållet och namnet slumpas – klientens namn och MIME-typ
+                // används inte. Gamla bilden raderas bara om namnet är säkert
+                // och ingen annan kurs/lektion delar filen.
+                $nyBild = sparaUppladdadBild($_FILES['image'], $bildfel);
+                if ($nyBild === null) {
+                    $error = $bildfel;
                 } else {
-                    // Sökväg till upload-mappen
-                    $uploadDir = __DIR__ . '/../upload/';
-                    $fileName = uniqid() . '_' . basename($_FILES['image']['name']);
-                    $targetPath = $uploadDir . $fileName;
-
-                    if (move_uploaded_file($_FILES['image']['tmp_name'], $targetPath)) {
-                        $imageUrl = $fileName;
-
-                        // Ta bort gammal bild om den finns
-                        if (isset($course['image_url']) && !empty($course['image_url']) && $course['image_url'] !== $imageUrl) {
-                            $oldImagePath = __DIR__ . '/../upload/' . $course['image_url'];
-                            if (file_exists($oldImagePath)) {
-                                unlink($oldImagePath);
-                            }
-                        }
-                    } else {
-                        $error = 'Kunde inte ladda upp bilden. Kontrollera filrättigheter på servern.';
+                    if (!empty($course['image_url']) && $course['image_url'] !== $nyBild) {
+                        raderaUppladdadBild($course['image_url']);
                     }
+                    $imageUrl = $nyBild;
                 }
             }
         }

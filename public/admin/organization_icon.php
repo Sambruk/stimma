@@ -90,12 +90,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $organization = getOrganizationByDomain($userDomain); // refresh
     } elseif (isset($_FILES['icon']) && $_FILES['icon']['error'] === UPLOAD_ERR_OK) {
         $file = $_FILES['icon'];
-        $allowedExtensions = ['png', 'jpg', 'jpeg', 'svg', 'webp'];
+        $allowedExtensions = ['png', 'jpg', 'jpeg', 'webp']; // SVG tas inte emot (granskning 2026-12-28, fynd 9)
         $maxFileSize = 2 * 1024 * 1024; // 2 MB
 
         $extension = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
         if (!in_array($extension, $allowedExtensions, true)) {
-            $uploadError = 'Ogiltigt format. Tillåtna: PNG, JPG, SVG, WebP.';
+            $uploadError = 'Ogiltigt format. Tillåtna: PNG, JPG, WebP.';
         } elseif ($file['size'] > $maxFileSize) {
             $uploadError = 'Filen är för stor. Max 2 MB.';
         } else {
@@ -259,8 +259,8 @@ require_once 'include/header.php';
                                     <div class="mb-3">
                                         <label for="icon" class="form-label">Välj ny ikon</label>
                                         <input type="file" class="form-control" id="icon" name="icon"
-                                               accept="image/png,image/jpeg,image/svg+xml,image/webp" required>
-                                        <div class="form-text">PNG, JPG, SVG eller WebP. Max 2 MB. Rekommenderad storlek: minst 120×120 px. SVG är bäst för skarp skalning.</div>
+                                               accept="image/png,image/jpeg,image/webp" required>
+                                        <div class="form-text">PNG, JPG eller WebP. Max 2 MB. Rekommenderad storlek: minst 240×240 px för skarp skalning.</div>
                                     </div>
                                     <button type="submit" class="btn btn-primary">
                                         <i class="bi bi-cloud-upload me-1"></i>Ladda upp

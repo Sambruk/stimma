@@ -65,7 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
-    $title = trim($_POST['title'] ?? '');
+    $title = trim(preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string)($_POST['title'] ?? ''))); // inga radbrytningar (granskning 2026-12-28, fynd 11)
     $description = trim($_POST['description'] ?? '');
     $status = ($_POST['status'] ?? 'active') === 'inactive' ? 'inactive' : 'active';
     $isGlobal = $isSuperAdmin ? (!empty($_POST['is_global']) ? 1 : 0) : (int)$path['is_global'];
@@ -82,21 +82,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$error && isset($_FILES['image']) && $_FILES['image']['error'] !== UPLOAD_ERR_NO_FILE) {
         if ($_FILES['image']['error'] !== UPLOAD_ERR_OK) {
             $error = 'Bilden kunde inte laddas upp (felkod ' . $_FILES['image']['error'] . ').';
-        } elseif (!in_array($_FILES['image']['type'], ['image/jpeg', 'image/png', 'image/gif'], true)) {
-            $error = 'Endast JPG, PNG och GIF är tillåtna.';
-        } elseif ($_FILES['image']['size'] > 5 * 1024 * 1024) {
-            $error = 'Bilden får inte vara större än 5 MB.';
         } else {
-            $uploadDir = __DIR__ . '/../upload/';
-            $fileName = uniqid() . '_' . basename($_FILES['image']['name']);
-            if (move_uploaded_file($_FILES['image']['tmp_name'], $uploadDir . $fileName)) {
-                $oldImage = $path['image_url'];
-                $imageUrl = $fileName;
-                if (!empty($oldImage) && $oldImage !== $imageUrl && file_exists($uploadDir . $oldImage)) {
-                    unlink($uploadDir . $oldImage);
-                }
+            // Säkerhetsgranskning 2026-12-28 (fynd 1): typ ur innehållet, slumpat namn.
+            $nyBild = sparaUppladdadBild($_FILES['image'], $bildfel);
+            if ($nyBild === null) {
+                $error = $bildfel;
             } else {
-                $error = 'Kunde inte spara bilden. Kontrollera filrättigheter.';
+                if (!empty($path['image_url']) && $path['image_url'] !== $nyBild) {
+                    raderaUppladdadBild($path['image_url']);
+                }
+                $imageUrl = $nyBild;
             }
         }
     }

@@ -143,16 +143,37 @@ section('Gränser');
 $w4 = new Anon();
 $w4->begarKod('ny@inte-ansluten.test');
 check(strpos($w4->body, 'godkända domäner') !== false && !mailsTo('ny@inte-ansluten.test'), 'ny adress på domän som inte är ansluten: inget konto, ingen kod');
+// Gränserna sedan 2026-12-28 (granskningen, fynd 7): 5 koder per webbläsare och
+// timme, 8 per adress och timme; ingen dygnsspärr – efter 20 fel ett försök per kod.
 dbExec("DELETE FROM login_codes WHERE email = 'las-a@orga.test'");
+$w5 = new Anon();
+for ($i = 0; $i < 5; $i++) {
+    $w5->begarKod('las-a@orga.test');
+    dbExec("UPDATE login_codes SET created_at = NOW() - INTERVAL 31 SECOND WHERE email = 'las-a@orga.test'"); // inte "dubbel postning"
+}
+$fore = count(mailsTo('las-a@orga.test'));
+$w5->begarKod('las-a@orga.test');
+check(strpos($w5->body, 'många') !== false && count(mailsTo('las-a@orga.test')) === $fore, 'högst 5 koder per webbläsare och timme (eller sessionens egen gräns)', snippet($w5->body, 200));
+$w6 = new Anon(); $w6->begarKod('las-a@orga.test');
+check(count(mailsTo('las-a@orga.test')) === $fore + 1, 'en annan webbläsare får ändå en kod');
 dbExec("INSERT INTO login_codes (email, request_id, code_hash, binding_hash, expires_at, created_at)
         SELECT 'las-a@orga.test', SHA2(CONCAT('r', n), 256), REPEAT('0', 64), REPEAT('0', 64), NOW(), NOW()
-        FROM (SELECT 1 n UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5) t");
-$w5 = new Anon();
-$w5->begarKod('las-a@orga.test');
-check(strpos($w5->body, 'många koder') !== false && !mailsTo('las-a@orga.test'), 'högst 5 koder per timme', snippet($w5->body, 200));
-dbExec("UPDATE login_codes SET created_at = NOW() - INTERVAL 2 HOUR, attempts = 4 WHERE email = 'las-a@orga.test'");
-$w5->begarKod('las-a@orga.test');
-check(strpos($w5->body, 'felaktiga koder') !== false && !mailsTo('las-a@orga.test'), 'spärr efter 20 felaktiga försök per dygn', snippet($w5->body, 200));
+        FROM (SELECT 1 n UNION SELECT 2) t");
+$w7 = new Anon(); $w7->begarKod('las-a@orga.test');
+check(strpos($w7->body, 'många koder') !== false && count(mailsTo('las-a@orga.test')) === $fore + 1, 'högst 8 koder per adress och timme', snippet($w7->body, 200));
+
+dbExec("DELETE FROM login_codes WHERE email = 'las-a@orga.test'");
+dbExec("INSERT INTO login_codes (email, request_id, code_hash, binding_hash, expires_at, created_at, attempts)
+        SELECT 'las-a@orga.test', SHA2(CONCAT('g', n), 256), REPEAT('0', 64), REPEAT('0', 64), NOW(), NOW() - INTERVAL 2 HOUR, 5
+        FROM (SELECT 1 n UNION SELECT 2 UNION SELECT 3 UNION SELECT 4) t");
+$fore = count(mailsTo('las-a@orga.test'));
+$w8 = new Anon(); $w8->begarKod('las-a@orga.test');
+check(count(mailsTo('las-a@orga.test')) === $fore + 1, 'efter 20 fel per dygn skickas ändå en kod (ingen utelåsning)');
+$kodL = lastLoginCode('las-a@orga.test');
+$w8->angeKod($kodL === '123456' ? '654321' : '123456'); $w8->angeKod($kodL);
+check(!$w8->inloggad(), 'efter 20 fel: ett fel gör koden ogiltig');
+$w8b = new Anon(); $w8b->begarKod('las-a@orga.test'); $w8b->angeKod(lastLoginCode('las-a@orga.test'));
+check($w8b->inloggad(), 'efter 20 fel: rätt kod på första försöket loggar in');
 
 section('Gammal inloggningslänk loggar inte in');
 $tok = bin2hex(random_bytes(32));

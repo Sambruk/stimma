@@ -85,7 +85,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
-    $title = trim($_POST['title'] ?? '');
+    $title = trim(preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string)($_POST['title'] ?? ''))); // inga radbrytningar (granskning 2026-12-28, fynd 11)
     $course_id = (int)($_POST['course_id'] ?? 0);
 
     // Ärende 770: pröva behörigheten INNAN något görs (förr raderades gamla bild-,
@@ -134,13 +134,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // SECURITY FIX: Enhanced file upload validation
     $image_url = $_POST['image_url'] ?? ''; // Behåll befintlig bild om ingen ny laddas upp
 
-    // Om användaren har tryckt "Ta bort bild" (image_url kommer in som tom
-    // sträng men det finns en tidigare bild i DB): radera filen från disk.
-    if (isset($_GET['id']) && $image_url === '' && isset($lesson['image_url']) && !empty($lesson['image_url'])) {
-        $oldImagePath = __DIR__ . '/../upload/' . basename($lesson['image_url']);
-        if (file_exists($oldImagePath)) {
-            @unlink($oldImagePath);
+    // Säkerhetsgranskning 2026-12-28 (fynd 1): image_url från formuläret
+    // godtas bara som oförändrat, tomt eller ett säkert namn på en fil som
+    // finns i upload/ (t.ex. en AI-genererad bild). Förr gick ".htaccess"
+    // att spara och sedan radera med ett tomt värde.
+    $nuvarandeBild = $lesson['image_url'] ?? '';
+    if (!is_string($image_url)) $image_url = '';
+    if ($image_url !== '' && $image_url !== $nuvarandeBild) {
+        $image_url = sakertBildnamn($image_url) ?? '';
+        if ($image_url !== '' && !is_file(ROOT_PATH . '/public/upload/' . $image_url)) {
+            $image_url = $nuvarandeBild;
         }
+    }
+
+    // Om användaren har tryckt "Ta bort bild" (image_url kommer in som tom
+    // sträng men det finns en tidigare bild i DB): radera filen från disk,
+    // om ingen annan lektion/kurs delar den.
+    if (isset($_GET['id']) && $image_url === '' && !empty($nuvarandeBild)) {
+        raderaUppladdadBild($nuvarandeBild);
     }
 
     if (isset($_FILES['image']) && $_FILES['image']['error'] === UPLOAD_ERR_OK) {
@@ -191,11 +202,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $image_url = $fileName;
 
                     // Ta bort gammal bild om den finns
-                    if (isset($lesson['image_url']) && !empty($lesson['image_url'])) {
-                        $oldImagePath = $uploadDir . basename($lesson['image_url']);
-                        if (file_exists($oldImagePath) && $oldImagePath !== $targetPath) {
-                            unlink($oldImagePath);
-                        }
+                    if (!empty($lesson['image_url']) && $lesson['image_url'] !== $fileName) {
+                        raderaUppladdadBild($lesson['image_url']);
                     }
                 } else {
                     $error = 'Kunde inte ladda upp bilden.';
@@ -224,7 +232,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($hasLocal && ($video_type_input === 'local' || !$hasYoutube)) {
         $video_url = basename($video_filename); // Prevent path traversal
-        $video_type = 'local';
+        // Säkerhetsgranskning 2026-12-28: bara ett rent videonamn som finns på disk
+        // (annars gick andra lektioners videor att peka ut och sedan radera).
+        if ($video_url !== ($lesson['video_url'] ?? null)
+            && (sakertMedienamn($video_url, 'video') === null || !is_file(ROOT_PATH . '/public/upload/videos/' . $video_url))) {
+            $video_url = $lesson['video_url'] ?? null;
+        }
+        $video_type = $video_url ? 'local' : null;
     } elseif ($hasYoutube) {
         $video_url = $video_url_input;
         $video_type = 'youtube';
@@ -236,23 +250,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Om vi byter från local till annat: radera gammal videofil
     if (isset($lesson) && ($lesson['video_type'] ?? '') === 'local' && !empty($lesson['video_url'])) {
         if ($video_type !== 'local' || $video_url !== $lesson['video_url']) {
-            $oldVideoPath = __DIR__ . '/../upload/videos/' . basename($lesson['video_url']);
-            if (file_exists($oldVideoPath)) {
-                unlink($oldVideoPath);
-            }
+            raderaLektionsmedia($lesson['video_url'], 'video');
         }
     }
 
     // Hantera ljud (uppladdad fil). Tomt värde = inget ljud / ta bort.
     $audio_filename = $_POST['audio_filename'] ?? '';
-    $audio_url = !empty($audio_filename) ? basename($audio_filename) : null;
+    $audio_url = !empty($audio_filename) ? sakertMedienamn(basename($audio_filename), 'audio') : null;
+    if ($audio_url !== null && $audio_url !== ($lesson['audio_url'] ?? null) && !is_file(ROOT_PATH . '/public/upload/audio/' . $audio_url)) {
+        $audio_url = $lesson['audio_url'] ?? null;
+    }
 
     // Om ljud ändras eller tas bort, radera gammal fil
     if (isset($lesson) && !empty($lesson['audio_url']) && $audio_url !== $lesson['audio_url']) {
-        $oldAudioPath = __DIR__ . '/../upload/audio/' . basename($lesson['audio_url']);
-        if (file_exists($oldAudioPath)) {
-            unlink($oldAudioPath);
-        }
+        raderaLektionsmedia($lesson['audio_url'], 'audio');
     }
 
     if (empty($title)) {

@@ -113,7 +113,29 @@ function domainCoversEmailDomain($keyDomain, $emailDomain) {
     }
 
     $suffix = '.' . $keyDomain;
-    return substr($emailDomain, -strlen($suffix)) === $suffix;
+    if (substr($emailDomain, -strlen($suffix)) !== $suffix) {
+        return false;
+    }
+
+    // Underdomänen (eller en mellanliggande domän) kan vara registrerad på en
+    // annan organisation, t.ex. skola.region.se med egen org under region.se.
+    // Då täcker nyckeln den inte (säkerhetsgranskning 2026-12-28, fynd 5).
+    try {
+        $nyckelOrg = queryOne("SELECT organization_id FROM " . DB_DATABASE . ".organization_domains WHERE domain = ?", [$keyDomain]);
+        $nyckelOrgId = $nyckelOrg ? (int)$nyckelOrg['organization_id'] : null;
+        $d = $emailDomain;
+        while ($d !== $keyDomain && $d !== '') {
+            $rad = queryOne("SELECT organization_id FROM " . DB_DATABASE . ".organization_domains WHERE domain = ?", [$d]);
+            if ($rad && (int)$rad['organization_id'] !== $nyckelOrgId) {
+                return false;
+            }
+            $pos = strpos($d, '.');
+            $d = $pos === false ? '' : substr($d, $pos + 1);
+        }
+    } catch (Throwable $e) {
+        return false; // osäkert läge → neka
+    }
+    return true;
 }
 
 /**
@@ -147,7 +169,7 @@ function validateSyncUsers($users, $domain) {
         $email = strtolower(trim($user['email']));
 
         // Validera e-postformat
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        if (!arGiltigEpost($email)) {
             $errors[] = "Användare #{$idx}: ogiltig e-postadress '{$email}'.";
             continue;
         }

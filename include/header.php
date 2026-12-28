@@ -231,8 +231,7 @@
 
     $userDomain = '';
     if (isset($_SESSION['user_email'])) {
-        $emailParts = explode('@', $_SESSION['user_email']);
-        $userDomain = isset($emailParts[1]) ? $emailParts[1] : '';
+        $userDomain = getUserDomain($_SESSION['user_email']); // sista @ (granskning 2026-12-28, fynd 3)
     }
 
     // Org-data till org-bar (steg 3) — slå upp organisation om domänen tillhör en
