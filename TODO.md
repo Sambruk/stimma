@@ -1612,4 +1612,5 @@ Rapporten: 14 fynd. Kedja 4+1 = utomstående → kod på servern. Kontroll 2026-
 - [x] Commit + push (2026-12-28). Ändringarna var live redan innan (koden körs direkt)
 - [ ] Senare: HTML Purifier i stället för cleanHtml, CSP; AI-tutorns ai_prompt från DB (rapportens avsnitt 4); import.php ZIP-storlek före uppackning
 - [ ] Boka tid: egen rapport med 11 fynd (1–3 först) – inte påbörjad
-- [ ] Svar till granskaren + security.txt (önskemål om krypterad rapportväg)
+- [x] Svar till granskaren: exports/aterkoppling_sakerhetsgranskning_2026-12-28.txt (utanför git)
+- [ ] security.txt + PGP-nyckel och kontaktadress för säkerhetsfel (utlovat i svaret)
